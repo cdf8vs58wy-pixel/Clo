@@ -47,19 +47,19 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 14px 0;
-    gap: 12px;
+    padding: 18px 0;
+    gap: 14px;
   }
   .orb {
-    width: 132px;
-    height: 132px;
+    width: 136px;
+    height: 136px;
     border-radius: 50%;
     border: 2.5px solid var(--cyan);
     box-shadow: 0 0 20px rgba(56, 232, 255, 0.35), inset 0 0 18px rgba(56, 232, 255, 0.22);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.96rem;
+    font-size: 0.98rem;
     font-weight: 700;
     letter-spacing: 2.5px;
     color: var(--cyan);
@@ -71,7 +71,7 @@
     width: 100%;
     padding: 10px 12px;
     border-radius: 12px;
-    background: rgba(56, 232, 255, 0.13);
+    background: rgba(56, 232, 255, 0.14);
     border: 1px solid rgba(56, 232, 255, 0.35);
     color: #dcf9ff;
     font-size: 0.92rem;
@@ -154,13 +154,19 @@
   updateClock();
   setInterval(updateClock, 1000);
 
-  // === REPLY BOX (ONLY SHOWN WHEN CLO REPLIES/SPEAKS) ===
+  // === REPLY BOX (ONLY VISIBLE WHILE CLO SPEAKS, THEN DISAPPEARS) ===
   const orb = document.getElementById("orb");
   const replyBox = document.getElementById("reply-box");
-  let hideReplyTimer = null;
+  let hideTimer = null;
+
+  function hideReplyBox() {
+    clearTimeout(hideTimer);
+    replyBox.style.display = "none";
+    replyBox.textContent = "";
+  }
 
   function showReplyAndSpeak(text) {
-    clearTimeout(hideReplyTimer);
+    clearTimeout(hideTimer);
     replyBox.textContent = text;
     replyBox.style.display = "block";
 
@@ -171,25 +177,17 @@
         utter.lang = "en-GB";
         utter.rate = 1.02;
         utter.onend = () => {
-          hideReplyTimer = setTimeout(() => {
-            replyBox.style.display = "none";
-          }, 4500);
+          hideTimer = setTimeout(hideReplyBox, 2500);
         };
         utter.onerror = () => {
-          hideReplyTimer = setTimeout(() => {
-            replyBox.style.display = "none";
-          }, 4500);
+          hideTimer = setTimeout(hideReplyBox, 2500);
         };
         window.speechSynthesis.speak(utter);
       } catch {
-        hideReplyTimer = setTimeout(() => {
-          replyBox.style.display = "none";
-        }, 5000);
+        hideTimer = setTimeout(hideReplyBox, 3500);
       }
     } else {
-      hideReplyTimer = setTimeout(() => {
-        replyBox.style.display = "none";
-      }, 5000);
+      hideTimer = setTimeout(hideReplyBox, 3500);
     }
   }
 
@@ -362,9 +360,16 @@
   // === HANDS-FREE WAKE-WORD RECOGNITION ("CLO") ===
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
-  let silenceTimer = null;
-  let pendingText = "";
+  let isRecognizing = false;
   let restartTimer = null;
+
+  function handleSpokenPhrase(phrase) {
+    const match = phrase.trim().match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
+    if (!match) return;
+    const cmd = match[1].trim();
+    if (!cmd) return;
+    showReplyAndSpeak(answerQuery(cmd));
+  }
 
   function setupSpeech() {
     if (!SpeechRecognition || rec) return;
@@ -373,37 +378,38 @@
     rec.interimResults = true;
     rec.lang = "en-GB";
 
-    rec.onresult = (event) => {
-      let chunk = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        chunk += event.results[i][0].transcript;
-      }
-      pendingText = chunk.trim();
+    rec.onstart = () => {
+      isRecognizing = true;
+    };
 
-      clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(() => {
-        if (!pendingText) return;
-        const spoken = pendingText;
-        pendingText = "";
-        const match = spoken.trim().match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
-        if (!match) return;
-        const cmd = match[1].trim();
-        showReplyAndSpeak(answerQuery(cmd));
-      }, 2000);
+    rec.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript.trim();
+        if (event.results[i].isFinal) {
+          handleSpokenPhrase(transcript);
+        }
+      }
+    };
+
+    rec.onerror = () => {
+      isRecognizing = false;
     };
 
     rec.onend = () => {
+      isRecognizing = false;
       clearTimeout(restartTimer);
       restartTimer = setTimeout(() => {
-        try { rec.start(); } catch {}
-      }, 500);
+        if (!isRecognizing) {
+          try { rec.start(); } catch {}
+        }
+      }, 350);
     };
   }
 
   function startHandsFree() {
     initSoundMeter();
     setupSpeech();
-    if (rec) {
+    if (rec && !isRecognizing) {
       try { rec.start(); } catch {}
     }
     if ("speechSynthesis" in window) {
