@@ -57,11 +57,40 @@
     max-height: 180px;
     overflow-y: auto;
   }
-  .loc-card { display: flex; flex-direction: column; gap: 4px; }
+  .loc-card { display: flex; flex-direction: column; gap: 6px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
   .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.85; }
+  .mini-map-wrap {
+    position: relative;
+    width: 100%;
+    height: 150px;
+    margin-top: 4px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(56, 232, 255, 0.25);
+    background: #061224;
+  }
+  #mini-map-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+    filter: invert(90%) hue-rotate(180deg) brightness(90%) contrast(95%);
+  }
+  .map-dot {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #fff;
+    box-shadow: 0 0 12px var(--cyan);
+    transform: translate(-50%, -50%);
+    display: none;
+    pointer-events: none;
+  }
   .retry-btn {
-    margin-top: 8px;
+    margin-top: 4px;
     align-self: flex-start;
     background: rgba(56, 232, 255, 0.14);
     color: var(--cyan);
@@ -98,289 +127,4 @@
   <div class="card loc-card">
     <div class="brand">Live Position</div>
     <div class="loc-title" id="place-name">Checking GPS...</div>
-    <div class="loc-meta" id="gps-meta">Requesting location permission...</div>
-    <button class="retry-btn" id="retry-loc" type="button">Refresh GPS</button>
-  </div>
-
-</div>
-
-<script>
-  // === CLOCK ===
-  function updateClock() {
-    const now = new Date();
-    document.getElementById("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    document.getElementById("date").textContent = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-  }
-  updateClock();
-  setInterval(updateClock, 1000);
-
-  // === LIVE GPS + REVERSE GEOCODING + WEATHER ===
-  let lat = null;
-  let lon = null;
-  let placeLabel = "your current area";
-  let lastGeoAt = 0;
-  let lastWeatherAt = 0;
-  let watchId = null;
-
-  async function resolvePlaceName(latitude, longitude) {
-    const now = Date.now();
-    if (now - lastGeoAt < 20000) return;
-    lastGeoAt = now;
-    try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16&addressdetails=1`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Geocode HTTP " + res.status);
-      const data = await res.json();
-      const addr = data.address || {};
-      const area = addr.road || addr.pedestrian || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "";
-      const town = addr.town || addr.city || addr.county || "";
-      if (area && town && !area.toLowerCase().includes(town.toLowerCase())) {
-        placeLabel = `${area}, ${town}`;
-      } else {
-        placeLabel = area || town || data.name || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-      }
-      document.getElementById("place-name").textContent = placeLabel;
-    } catch {
-      placeLabel = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-      document.getElementById("place-name").textContent = placeLabel;
-    }
-  }
-
-  async function loadWeather(latitude, longitude) {
-    const now = Date.now();
-    if (now - lastWeatherAt < 60000) return;
-    lastWeatherAt = now;
-    try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Weather HTTP " + res.status);
-      const data = await res.json();
-      const c = data.current;
-      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`;
-      document.getElementById("wind").textContent = `Wind: ${Math.round(c.wind_speed_10m)} km/h`;
-      const code = c.weather_code;
-      let desc = "Clear";
-      if (code >= 1 && code <= 3) desc = "Cloudy";
-      else if (code >= 45 && code <= 48) desc = "Foggy";
-      else if (code >= 51 && code <= 67) desc = "Rain";
-      else if (code >= 71 && code <= 77) desc = "Snow";
-      else if (code >= 80) desc = "Showers";
-      document.getElementById("weather-desc").textContent = desc;
-    } catch {
-      document.getElementById("weather-desc").textContent = "Weather unavailable";
-    }
-  }
-
-  function onPositionSuccess(pos) {
-    lat = pos.coords.latitude;
-    lon = pos.coords.longitude;
-    const acc = Math.round(pos.coords.accuracy);
-    document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${acc}m`;
-    resolvePlaceName(lat, lon);
-    loadWeather(lat, lon);
-  }
-
-  function onPositionError(err) {
-    let reason = "Location error";
-    if (err.code === 1) reason = "Permission denied in Safari/iOS settings";
-    else if (err.code === 2) reason = "Position unavailable (check GPS/signal)";
-    else if (err.code === 3) reason = "GPS timed out — tap Refresh GPS";
-    document.getElementById("place-name").textContent = "Location not available";
-    document.getElementById("gps-meta").textContent = `${reason} (code ${err.code})`;
-  }
-
-  function startLocationTracking() {
-    if (!navigator.geolocation) {
-      document.getElementById("place-name").textContent = "Geolocation unsupported";
-      document.getElementById("gps-meta").textContent = "Browser does not support GPS";
-      return;
-    }
-    if (watchId !== null) {
-      navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-    }
-    document.getElementById("place-name").textContent = "Acquiring GPS...";
-    document.getElementById("gps-meta").textContent = "Requesting coordinates...";
-
-    navigator.geolocation.getCurrentPosition(
-      onPositionSuccess,
-      onPositionError,
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
-    );
-
-    watchId = navigator.geolocation.watchPosition(
-      onPositionSuccess,
-      onPositionError,
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
-    );
-  }
-
-  document.getElementById("retry-loc").addEventListener("click", () => {
-    lastGeoAt = 0;
-    lastWeatherAt = 0;
-    startLocationTracking();
-  });
-  window.addEventListener("focus", startLocationTracking);
-  startLocationTracking();
-
-  // === VOICE-REACTIVE ORB ===
-  const canvas = document.getElementById("orb");
-  const ctx = canvas.getContext("2d");
-  let analyser, dataArray, energy = 0.1, phase = 0;
-
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (analyser && dataArray) {
-      analyser.getByteFrequencyData(dataArray);
-      const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-      energy = 0.12 + (avg / 255) * 1.7;
-    } else {
-      energy = 0.12 + Math.sin(phase * 0.9) * 0.05;
-    }
-
-    const cx = canvas.width / 2;
-    const cy = canvas.height / 2;
-    phase += 0.045;
-
-    for (let r = 0; r < 3; r++) {
-      ctx.beginPath();
-      const baseRadius = 40 + r * 17;
-      for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.08) {
-        const wave = Math.sin(a * (4 + r) + phase * (r % 2 === 0 ? 1.5 : -1.2)) * (9 + r * 4) * energy;
-        const x = cx + Math.cos(a) * (baseRadius + wave);
-        const y = cy + Math.sin(a) * (baseRadius + wave);
-        if (a === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = `rgba(56, 232, 255, ${0.9 - r * 0.25})`;
-      ctx.lineWidth = 2.4 - r * 0.5;
-      ctx.shadowColor = "#38e8ff";
-      ctx.shadowBlur = 16;
-      ctx.stroke();
-    }
-    requestAnimationFrame(draw);
-  }
-  draw();
-
-  // === INSTANT VOICE REPLIES ===
-  function speak(text) {
-    document.getElementById("reply").textContent = text;
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 1.05;
-      window.speechSynthesis.speak(utter);
-    }
-  }
-
-  function extractCommandAfterWakeWord(rawSpeech) {
-    const match = rawSpeech.trim().match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
-    return match ? match[1].trim() : null;
-  }
-
-  function answerQuery(query) {
-    const q = query.toLowerCase();
-
-    if (q.includes("what time") || q.includes("the time")) {
-      return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
-    }
-    if (q.includes("what date") || q.includes("what day")) {
-      return `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}.`;
-    }
-    if (q.includes("weather") || q.includes("temperature")) {
-      const t = document.getElementById("temp").textContent;
-      const d = document.getElementById("weather-desc").textContent;
-      if (t === "--°C") return "Weather data is not available yet.";
-      return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}.`;
-    }
-    if (q.includes("where am i") || q.includes("my location")) {
-      if (lat === null) return "I do not have a GPS location yet.";
-      return `You are near ${placeLabel}, at ${lat.toFixed(4)}, ${lon.toFixed(4)}.`;
-    }
-
-    const mathMatch = q.match(/(-?\d+(?:\.\d+)?)\s*(?:plus|\+)\s*(-?\d+(?:\.\d+)?)/i)
-      || q.match(/(-?\d+(?:\.\d+)?)\s*(?:minus|-)\s*(-?\d+(?:\.\d+)?)/i)
-      || q.match(/(-?\d+(?:\.\d+)?)\s*(?:times|multiplied by|\*|x)\s*(-?\d+(?:\.\d+)?)/i)
-      || q.match(/(-?\d+(?:\.\d+)?)\s*(?:divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
-
-    if (mathMatch) {
-      const a = parseFloat(mathMatch[1]);
-      const b = parseFloat(mathMatch[2]);
-      if (/plus|\+/i.test(q)) return `${a} plus ${b} is ${a + b}.`;
-      if (/minus|-/i.test(q)) return `${a} minus ${b} is ${a - b}.`;
-      if (/times|multiplied by|\*|\bx\b/i.test(q)) return `${a} times ${b} is ${a * b}.`;
-      if (/divided by|over|\//i.test(q)) return b === 0 ? "You cannot divide by zero." : `${a} divided by ${b} is ${a / b}.`;
-    }
-
-    return `Heard: ${query}.`;
-  }
-
-  // === ALWAYS-LISTENING + WAKE WORD + 2-SECOND SILENCE AUTO-REPLY ===
-  let started = false;
-  let silenceTimer = null;
-  let pendingText = "";
-
-  async function startCloAudio() {
-    if (started) return;
-    started = true;
-    document.getElementById("status").textContent = "Listening for 'Clo'";
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const src = audioCtx.createMediaStreamSource(stream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 128;
-      src.connect(analyser);
-      dataArray = new Uint8Array(analyser.frequencyBinCount);
-    } catch {
-      document.getElementById("status").textContent = "Mic blocked";
-      return;
-    }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      document.getElementById("status").textContent = "Speech not supported";
-      return;
-    }
-
-    const rec = new SpeechRecognition();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = "en-GB";
-
-    rec.onresult = (event) => {
-      let chunk = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        chunk += event.results[i][0].transcript;
-      }
-      pendingText = chunk.trim();
-      document.getElementById("transcript").textContent = pendingText;
-
-      clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(() => {
-        if (!pendingText) return;
-        const spoken = pendingText;
-        pendingText = "";
-
-        const command = extractCommandAfterWakeWord(spoken);
-        if (!command) return;
-
-        speak(answerQuery(command));
-      }, 2000);
-    };
-
-    rec.onend = () => {
-      try { rec.start(); } catch {}
-    };
-
-    try { rec.start(); } catch {}
-  }
-
-  startCloAudio();
-  document.body.addEventListener("touchstart", startCloAudio, { once: true });
-  document.body.addEventListener("click", startCloAudio, { once: true });
-</script>
-</body>
-</html>
+    <div class="loc-meta" id="gps-meta">Requesting
