@@ -45,7 +45,6 @@
   .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 10px 0 14px; }
   canvas#orb { width: 100%; max-width: 340px; height: 190px; display: block; }
   #status { font-size: 0.76rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; margin-top: -6px; text-align: center; }
-  #ai-progress { font-size: 0.7rem; color: #7cecff; opacity: 0.85; margin-top: 4px; text-align: center; }
   #transcript { font-size: 0.84rem; opacity: 0.75; margin-top: 8px; text-align: center; min-height: 1.2em; padding: 0 8px; }
   #reply {
     font-size: 0.95rem;
@@ -82,9 +81,8 @@
   <div class="card orb-wrap">
     <canvas id="orb" width="340" height="190"></canvas>
     <div id="status">Tap screen once to start</div>
-    <div id="ai-progress">Loading fast local AI brain...</div>
     <div id="transcript"></div>
-    <div id="reply">Say "Clo" followed by your study question.</div>
+    <div id="reply">Say "Clo" followed by your question.</div>
   </div>
 
   <div class="card loc-card">
@@ -95,10 +93,7 @@
 
 </div>
 
-<script type="module">
-  import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
-  env.allowLocalModels = false;
-
+<script>
   // === CLOCK ===
   function updateClock() {
     const now = new Date();
@@ -215,35 +210,7 @@
   }
   draw();
 
-  // === FAST LIGHTWEIGHT ON-DEVICE AI (SmolLM2-135M-Instruct q4) ===
-  let generator = null;
-  let aiReady = false;
-  let isThinking = false;
-  const progressEl = document.getElementById("ai-progress");
-
-  async function initAI() {
-    try {
-      progressEl.textContent = "Downloading fast AI brain...";
-      generator = await pipeline(
-        "text-generation",
-        "HuggingFaceTB/SmolLM2-135M-Instruct",
-        {
-          dtype: "q4",
-          progress_callback: (info) => {
-            if (info.status === "progress" && typeof info.progress === "number") {
-              progressEl.textContent = `Loading AI brain: ${Math.round(info.progress)}%`;
-            }
-          }
-        }
-      );
-      aiReady = true;
-      progressEl.textContent = "Fast local AI ready";
-    } catch {
-      progressEl.textContent = "AI load failed — quick tools still active";
-    }
-  }
-  initAI();
-
+  // === INSTANT VOICE REPLIES ===
   function speak(text) {
     document.getElementById("reply").textContent = text;
     if ("speechSynthesis" in window) {
@@ -259,7 +226,7 @@
     return match ? match[1].trim() : null;
   }
 
-  async function answerQuery(query) {
+  function answerQuery(query) {
     const q = query.toLowerCase();
 
     if (q.includes("what time") || q.includes("the time")) {
@@ -271,6 +238,7 @@
     if (q.includes("weather") || q.includes("temperature")) {
       const t = document.getElementById("temp").textContent;
       const d = document.getElementById("weather-desc").textContent;
+      if (t === "--°C") return "Weather data is still loading.";
       return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}.`;
     }
     if (q.includes("where am i") || q.includes("my location")) {
@@ -278,25 +246,21 @@
       return `You are near ${placeLabel}, at ${lat.toFixed(4)}, ${lon.toFixed(4)}.`;
     }
 
-    if (aiReady && generator) {
-      document.getElementById("status").textContent = "Thinking...";
-      document.getElementById("reply").textContent = "Thinking...";
-      try {
-        const messages = [
-          { role: "system", content: "You are Clo, a concise study assistant. Reply in 1 to 2 short sentences." },
-          { role: "user", content: query }
-        ];
-        const output = await generator(messages, { max_new_tokens: 75, do_sample: false });
-        const reply = output[0].generated_text.at(-1)?.content?.trim() || "I couldn't answer that.";
-        document.getElementById("status").textContent = "Listening for 'Clo'";
-        return reply;
-      } catch {
-        document.getElementById("status").textContent = "Listening for 'Clo'";
-        return "Memory limit hit on that prompt. Try a shorter question.";
-      }
+    const mathMatch = q.match(/(-?\d+(?:\.\d+)?)\s*(?:plus|\+)\s*(-?\d+(?:\.\d+)?)/i)
+      || q.match(/(-?\d+(?:\.\d+)?)\s*(?:minus|-)\s*(-?\d+(?:\.\d+)?)/i)
+      || q.match(/(-?\d+(?:\.\d+)?)\s*(?:times|multiplied by|\*|x)\s*(-?\d+(?:\.\d+)?)/i)
+      || q.match(/(-?\d+(?:\.\d+)?)\s*(?:divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
+
+    if (mathMatch) {
+      const a = parseFloat(mathMatch[1]);
+      const b = parseFloat(mathMatch[2]);
+      if (/plus|\+/i.test(q)) return `${a} plus ${b} is ${a + b}.`;
+      if (/minus|-/i.test(q)) return `${a} minus ${b} is ${a - b}.`;
+      if (/times|multiplied by|\*|\bx\b/i.test(q)) return `${a} times ${b} is ${a * b}.`;
+      if (/divided by|over|\//i.test(q)) return b === 0 ? "You cannot divide by zero." : `${a} divided by ${b} is ${a / b}.`;
     }
 
-    return "My local AI brain is still loading. Give it a moment and ask again.";
+    return `Heard: ${query}. Local browser AI is disabled so Safari stays stable.`;
   }
 
   // === ALWAYS-LISTENING + WAKE WORD + 2-SECOND SILENCE AUTO-REPLY ===
@@ -334,7 +298,6 @@
     rec.lang = "en-GB";
 
     rec.onresult = (event) => {
-      if (isThinking) return;
       let chunk = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         chunk += event.results[i][0].transcript;
@@ -343,18 +306,15 @@
       document.getElementById("transcript").textContent = pendingText;
 
       clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(async () => {
-        if (!pendingText || isThinking) return;
+      silenceTimer = setTimeout(() => {
+        if (!pendingText) return;
         const spoken = pendingText;
         pendingText = "";
 
         const command = extractCommandAfterWakeWord(spoken);
         if (!command) return;
 
-        isThinking = true;
-        const answer = await answerQuery(command);
-        speak(answer);
-        isThinking = false;
+        speak(answerQuery(command));
       }, 2000);
     };
 
