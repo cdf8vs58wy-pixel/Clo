@@ -1,1 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>C.L.O. Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --cyan: #38e8ff;
+    --bg: #040914;
+    --panel: rgba(8, 24, 48, 0.72);
+    --border: rgba(56, 232, 255, 0.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at top, #0a2240 0%, var(--bg) 70%);
+    color: #e6faff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 14px;
+  }
+  .container {
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 14px 16px;
+    backdrop-filter: blur(10px);
+  }
+  .top-row { display: flex; justify-content: space-between; align-items: center; }
+  .brand { font-size: 0.75rem; letter-spacing: 2px; color: var(--cyan); text-transform: uppercase; }
+  .clock { font-size: 1.8rem; font-weight: 700; color: #fff; line-height: 1.1; }
+  .sub { font-size: 0.8rem; opacity: 0.75; }
+  .weather-box { text-align: right; }
+  .temp { font-size: 1.5rem; font-weight: 600; color: var(--cyan); }
+  .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 8px 0; }
+  canvas { width: 100%; max-width: 360px; height: 220px; display: block; }
+  #status { font-size: 0.78rem; letter-spacing: 1px; color: var(--cyan); text-transform: uppercase; margin-top: -10px; }
+  .map-card { padding: 10px; }
+  #map {
+    width: 100%;
+    height: 185px;
+    border-radius: 12px;
+    border: 1px solid rgba(56, 232, 255, 0.25);
+    filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(90%);
+  }
+  #reply {
+    min-height: 60px;
+    max-height: 140px;
+    overflow-y: auto;
+    font-size: 0.94rem;
+    line-height: 1.45;
+    margin-bottom: 12px;
+    color: #dcf9ff;
+  }
+  .controls { display: flex; gap: 8px; }
+  input {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    color: #fff;
+    outline: none;
+    font-size: 0.95rem;
+  }
+  button {
+    background: rgba(56, 232, 255, 0.14);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  button:active { background: rgba(56, 232, 255, 0.35); }
+</style>
+</head>
+<body>
+<div class="container">
 
+  <!-- Time & Weather -->
+  <div class="card top-row">
+    <div>
+      <div class="brand">C.L.O. System</div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="sub" id="date">---</div>
+    </div>
+    <div class="weather-box">
+      <div class="temp" id="temp">--°C</div>
+      <div class="sub" id="weather-desc">Locating...</div>
+      <div class="sub" id="wind">Wind: --</div>
+    </div>
+  </div>
+
+  <!-- Voice-Reactive Curved Orb -->
+  <div class="card orb-wrap">
+    <canvas id="orb" width="360" height="220"></canvas>
+    <div id="status">Standby</div>
+  </div>
+
+  <!-- Free In-App Interactive Map (OpenStreetMap + Leaflet) -->
+  <div class="card map-card">
+    <div id="map"></div>
+  </div>
+
+  <!-- AI Chat -->
+  <div class="card">
+    <div id="reply">At your service, sir. Clo is online. Ask a question below or tap Mic to activate the voice visualizer.</div>
+    <div class="controls">
+      <button id="micBtn">Mic</button>
+      <input id="prompt" type="text" placeholder="Ask Clo anything..." />
+      <button id="sendBtn">Send</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // === SETTINGS ===
+  // Replace "localhost" with your laptop's Wi-Fi IP when using on your iPhone
+  const OLLAMA_URL = "http://localhost:11434/api/chat";
+  const MODEL_NAME = "llama3.1";
+
+  let lat = 51.1279; // Default: Dover, UK
+  let lon = 1.3134;
+
+  // === CLOCK ===
+  function updateClock() {
+    const now = new Date();
+    document.getElementById("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("date").textContent = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // === FREE INTERACTIVE MAP (OpenStreetMap + Leaflet, no key) ===
+  const map = L.map("map", { zoomControl: true }).setView([lat, lon], 12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "© OpenStreetMap"
+  }).addTo(map);
+  const marker = L.marker([lat, lon]).addTo(map).bindPopup("Current Location");
+
+  // === FREE WEATHER (Open-Meteo, no key) ===
+  async function loadWeather(latitude, longitude) {
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const c = data.current;
+      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`;
+      document.getElementById("wind").textContent = `Wind: ${Math.round(c.wind_speed_10m)} km/h`;
+      const code = c.weather_code;
+      let desc = "Clear";
+      if (code >= 1 && code <= 3) desc = "Cloudy";
+      else if (code >= 45 && code <= 48) desc = "Foggy";
+      else if (code >= 51 && code <= 67) desc = "Rain";
+      else if (code >= 71 && code <= 77) desc = "Snow";
+      else if (code >= 80) desc = "Showers";
+      document.getElementById("weather-desc").textContent = desc;
+    } catch {
+      document.getElementById("weather-desc").textContent = "Weather offline";
+    }
+  }
+
+  // Update map and weather using browser location if allowed
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        lat = pos.coords.latitude;
+        lon = pos.coords.longitude;
+        map.setView([lat, lon], 13);
+        marker.setLatLng([lat, lon]);
+        loadWeather(lat, lon);
+      },
+      () => loadWeather(lat, lon)
+    );
+  } else {
+    loadWeather(lat, lon);
+  }
+
+  // === CURVED VOICE-REACTIVE ORB ===
+  const canvas = document.getElementById("orb");
+  const ctx = canvas.getContext("2d");
+  let analyser, dataArray, energy = 0.1, phase = 0;
+
+  document.getElementById("micBtn").addEventListener("click", async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      src.connect(analyser);
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+      document.getElementById("status").textContent = "Listening";
+    } catch {
+      document.getElementById("status").textContent = "Mic blocked";
+    }
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (analyser && dataArray) {
+      analyser.getByteFrequencyData(dataArray);
+      const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+      energy = 0.1 + (avg / 255) * 1.6;
+    } else {
+      energy = 0.12 + Math.sin(phase * 0.9) * 0.05;
+    }
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    phase += 0.045;
+
+    for (let r = 0; r < 3; r++) {
+      ctx.beginPath();
+      const baseRadius = 46 + r * 20;
+      for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.08) {
+        const wave = Math.sin(a * (4 + r) + phase * (r % 2 === 0 ? 1.5 : -1.2)) * (9 + r * 4) * energy;
+        const x = cx + Math.cos(a) * (baseRadius + wave);
+        const y = cy + Math.sin(a) * (baseRadius + wave);
+        if (a === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = `rgba(56, 232, 255, ${0.9 - r * 0.25})`;
+      ctx.lineWidth = 2.4 - r * 0.5;
+      ctx.shadowColor = "#38e8ff";
+      ctx.shadowBlur = 15;
+      ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+
+  // === ASK CLO (LOCAL OLLAMA AI) ===
+  async function askClo() {
+    const input = document.getElementById("prompt");
+    const replyEl = document.getElementById("reply");
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = "";
+    replyEl.textContent = "Thinking, sir...";
+    document.getElementById("status").textContent = "Processing";
+
+    try {
+      const res = await fetch(OLLAMA_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: MODEL_NAME,
+          stream: false,
+          messages: [
+            {
+              role: "system",
+              content: "You are Clo, a sharp, knowledgeable AI assistant capable of answering basic and advanced questions clearly. Be concise and politely address the user as sir."
+            },
+            { role: "user", content: text }
+          ]
+        })
+      });
+      const data = await res.json();
+      replyEl.textContent = data.message?.content || "No response received, sir.";
+      document.getElementById("status").textContent = "Online";
+    } catch {
+      replyEl.textContent = "Clo cannot reach Ollama yet, sir. Make sure Ollama is running on your laptop.";
+      document.getElementById("status").textContent = "Offline";
+    }
+  }
+
+  document.getElementById("sendBtn").addEventListener("click", askClo);
+  document.getElementById("prompt").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") askClo();
+  });
+</script>
+</body>
+</html>
