@@ -42,66 +42,40 @@
   .sub { font-size: 0.8rem; opacity: 0.78; }
   .weather-box { text-align: right; }
   .temp { font-size: 1.5rem; font-weight: 600; color: var(--cyan); }
-  .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 12px 0 14px; gap: 8px; }
+  .orb-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 0;
+    gap: 12px;
+  }
   .orb {
-    width: 110px;
-    height: 110px;
+    width: 132px;
+    height: 132px;
     border-radius: 50%;
     border: 2.5px solid var(--cyan);
-    box-shadow: 0 0 18px rgba(56, 232, 255, 0.3), inset 0 0 16px rgba(56, 232, 255, 0.2);
+    box-shadow: 0 0 20px rgba(56, 232, 255, 0.35), inset 0 0 18px rgba(56, 232, 255, 0.22);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.92rem;
+    font-size: 0.96rem;
     font-weight: 700;
-    letter-spacing: 2px;
+    letter-spacing: 2.5px;
     color: var(--cyan);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transform: scale(1);
+    transition: transform 0.08s linear, box-shadow 0.12s ease;
   }
-  .orb.speaking {
-    transform: scale(1.1);
-    box-shadow: 0 0 36px rgba(56, 232, 255, 0.9), inset 0 0 28px rgba(56, 232, 255, 0.5);
-  }
-  #status { font-size: 0.75rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; text-align: center; }
-  .chat-log {
+  .reply-box {
+    display: none;
     width: 100%;
-    max-height: 200px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 4px;
-    padding: 8px;
+    padding: 10px 12px;
     border-radius: 12px;
-    background: rgba(2, 8, 23, 0.65);
-    border: 1px solid rgba(56, 232, 255, 0.18);
-  }
-  .msg { font-size: 0.9rem; line-height: 1.4; padding: 8px 10px; border-radius: 10px; }
-  .msg.user { background: rgba(255, 255, 255, 0.08); align-self: flex-end; color: #fff; max-width: 90%; }
-  .msg.clo { background: rgba(56, 232, 255, 0.14); border: 1px solid rgba(56, 232, 255, 0.3); align-self: flex-start; color: #dcf9ff; max-width: 92%; }
-  .ask-row {
-    width: 100%;
-    display: flex;
-    gap: 8px;
-    margin-top: 6px;
-  }
-  .ask-input {
-    flex: 1;
-    background: rgba(2, 8, 23, 0.8);
-    border: 1px solid rgba(56, 232, 255, 0.3);
-    border-radius: 10px;
-    padding: 8px 10px;
-    color: #fff;
-    font-size: 0.86rem;
-  }
-  .ask-btn {
-    background: rgba(56, 232, 255, 0.18);
-    border: 1px solid var(--cyan);
-    border-radius: 10px;
-    padding: 8px 12px;
-    color: var(--cyan);
-    font-size: 0.82rem;
-    font-weight: 600;
+    background: rgba(56, 232, 255, 0.13);
+    border: 1px solid rgba(56, 232, 255, 0.35);
+    color: #dcf9ff;
+    font-size: 0.92rem;
+    line-height: 1.45;
   }
   .loc-card { display: flex; flex-direction: column; gap: 6px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
@@ -155,14 +129,7 @@
 
   <div class="card orb-wrap">
     <div class="orb" id="orb">CLO</div>
-    <div id="status">Tap screen to activate voice</div>
-    <div class="chat-log" id="chat-log">
-      <div class="msg clo"><strong>Clo:</strong> Ready when you are. Say "Clo" followed by your question—I'll speak and write my reply here.</div>
-    </div>
-    <form class="ask-row" id="ask-form">
-      <input class="ask-input" id="ask-input" type="text" placeholder='Ask Clo (e.g. "Clo what is the weather?")' autocomplete="off" />
-      <button class="ask-btn" type="submit">Ask</button>
-    </form>
+    <div class="reply-box" id="reply-box"></div>
   </div>
 
   <div class="card loc-card">
@@ -187,32 +154,86 @@
   updateClock();
   setInterval(updateClock, 1000);
 
-  // === CHAT LOG + SPEECH (ALWAYS WRITES + SPEAKS) ===
-  const chatLog = document.getElementById("chat-log");
+  // === REPLY BOX (ONLY SHOWN WHEN CLO REPLIES/SPEAKS) ===
   const orb = document.getElementById("orb");
+  const replyBox = document.getElementById("reply-box");
+  let hideReplyTimer = null;
 
-  function addMessage(sender, text) {
-    const div = document.createElement("div");
-    div.className = "msg " + (sender === "user" ? "user" : "clo");
-    div.innerHTML = sender === "user" ? `<strong>You:</strong> ${text}` : `<strong>Clo:</strong> ${text}`;
-    chatLog.appendChild(div);
-    chatLog.scrollTop = chatLog.scrollHeight;
-  }
+  function showReplyAndSpeak(text) {
+    clearTimeout(hideReplyTimer);
+    replyBox.textContent = text;
+    replyBox.style.display = "block";
 
-  function speakAndWrite(text) {
-    addMessage("clo", text);
     if ("speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "en-GB";
         utter.rate = 1.02;
-        utter.onstart = () => orb.classList.add("speaking");
-        utter.onend = () => orb.classList.remove("speaking");
-        utter.onerror = () => orb.classList.remove("speaking");
+        utter.onend = () => {
+          hideReplyTimer = setTimeout(() => {
+            replyBox.style.display = "none";
+          }, 4500);
+        };
+        utter.onerror = () => {
+          hideReplyTimer = setTimeout(() => {
+            replyBox.style.display = "none";
+          }, 4500);
+        };
         window.speechSynthesis.speak(utter);
-      } catch {}
+      } catch {
+        hideReplyTimer = setTimeout(() => {
+          replyBox.style.display = "none";
+        }, 5000);
+      }
+    } else {
+      hideReplyTimer = setTimeout(() => {
+        replyBox.style.display = "none";
+      }, 5000);
     }
+  }
+
+  // === SOUND-REACTIVE CIRCLE (STILL WHEN QUIET, MOVES ON ANY SOUND) ===
+  let audioCtx = null;
+  let analyser = null;
+  let dataArray = null;
+  let soundReady = false;
+
+  function animateCircle() {
+    let scale = 1;
+    let glow = 20;
+
+    if (analyser && dataArray) {
+      analyser.getByteFrequencyData(dataArray);
+      const avg = dataArray.reduce((sum, v) => sum + v, 0) / dataArray.length;
+      if (avg > 6) {
+        const boost = Math.min(0.45, ((avg - 6) / 70) * 0.45);
+        scale = 1 + boost;
+        glow = 20 + boost * 65;
+      }
+    }
+
+    orb.style.transform = `scale(${scale.toFixed(3)})`;
+    orb.style.boxShadow = `0 0 ${Math.round(glow)}px rgba(56, 232, 255, 0.55), inset 0 0 18px rgba(56, 232, 255, 0.28)`;
+    requestAnimationFrame(animateCircle);
+  }
+  animateCircle();
+
+  async function initSoundMeter() {
+    if (soundReady) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      const source = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      source.connect(analyser);
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+      soundReady = true;
+    } catch {}
   }
 
   // === LIVE GPS + SINGLE-TILE MINI-MAP + WEATHER ===
@@ -231,9 +252,15 @@
     const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
     const tileX = Math.floor(xFloat);
     const tileY = Math.floor(yFloat);
-    const key = `${zoom}/${tileX}/${tileY}`; const img = document.getElementById("mini-map-img"); const dot = document.getElementById("map-dot"); if (key !== lastTileKey) { lastTileKey = key; img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
+    const key = `${zoom}/${tileX}/${tileY}`;
+    const img = document.getElementById("mini-map-img");
+    const dot = document.getElementById("map-dot");
+    if (key !== lastTileKey) {
+      lastTileKey = key;
+      img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
     }
-    dot.style.left = `${(xFloat - tileX) * 100}\%`; dot.style.top = `${(yFloat - tileY) * 100}%`;
+    dot.style.left = `${(xFloat - tileX) * 100}%`;
+    dot.style.top = `${(yFloat - tileY) * 100}%`;
   }
 
   async function resolvePlaceName(latitude, longitude) {
@@ -246,10 +273,10 @@
       const addr = data.address || {};
       const area = addr.road || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "";
       const town = addr.town || addr.city || addr.county || "";
-      placeLabel = area && town && !area.toLowerCase().includes(town.toLowerCase()) ? `${area},${town}` : (area || town || `${latitude.toFixed(4)},${longitude.toFixed(4)}`);
+      placeLabel = area && town && !area.toLowerCase().includes(town.toLowerCase()) ? `${area}, ${town}` : (area || town || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
       document.getElementById("place-name").textContent = placeLabel;
     } catch {
-      document.getElementById("place-name").textContent = `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
+      document.getElementById("place-name").textContent = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
     }
   }
 
@@ -261,4 +288,132 @@
       const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`);
       const data = await res.json();
       const c = data.current;
-      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`; document.getElementById("wind").textContent = `Wind: ${
+      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`;
+      document.getElementById("wind").textContent = `Wind: ${Math.round(c.wind_speed_10m)} km/h`;
+      const code = c.weather_code;
+      document.getElementById("weather-desc").textContent = code >= 80 ? "Showers" : code >= 71 ? "Snow" : code >= 51 ? "Rain" : code >= 45 ? "Foggy" : code >= 1 ? "Cloudy" : "Clear";
+    } catch {
+      document.getElementById("weather-desc").textContent = "Weather offline";
+    }
+  }
+
+  updateMiniMap(lat, lon);
+  loadWeather(lat, lon);
+
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        lat = pos.coords.latitude;
+        lon = pos.coords.longitude;
+        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${Math.round(pos.coords.accuracy)}m`;
+        updateMiniMap(lat, lon);
+        resolvePlaceName(lat, lon);
+        loadWeather(lat, lon);
+      },
+      (err) => {
+        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • GPS ${err.code}`;
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+  }
+
+  // === CONVERSATIONAL REPLIES WITH "CLO" WAKE WORD & OCCASIONAL "SIR" ===
+  let replyCount = 0;
+  function maybeSir() {
+    replyCount++;
+    return replyCount % 3 === 1 ? ", sir" : "";
+  }
+
+  function answerQuery(query) {
+    const q = query.toLowerCase();
+    const s = maybeSir();
+
+    if (/\b(hello|hi|hey|good morning|good afternoon|good evening)\b/.test(q)) {
+      return `Hello${s}. All systems are up—what are we looking into?`;
+    }
+    if (q.includes("how are you") || q.includes("you okay")) {
+      return `Running smoothly${s}. What's on your mind?`;
+    }
+    if (q.includes("what time") || q.includes("the time")) {
+      return `It's ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`;
+    }
+    if (q.includes("what date") || q.includes("what day")) {
+      return `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}${s}.`;
+    }
+    if (q.includes("weather") || q.includes("temperature")) {
+      const t = document.getElementById("temp").textContent;
+      const d = document.getElementById("weather-desc").textContent;
+      return `It's currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}. Heading out?`;
+    }
+    if (q.includes("where am i") || q.includes("my location")) {
+      return `You're near ${placeLabel}${s}.`;
+    }
+    const math = q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|multiplied by|\*|x|divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
+    if (math) {
+      const a = parseFloat(math[1]), op = math[2], b = parseFloat(math[3]);
+      if (/plus|\+/i.test(op)) return `${a} plus ${b} is ${a + b}${s}.`;
+      if (/minus|-/i.test(op)) return `${a} minus ${b} is ${a - b}${s}.`;
+      if (/times|multiplied by|\*|\bx\b/i.test(op)) return `${a} times ${b} is ${a * b}${s}.`;
+      if (/divided by|over|\//i.test(op)) return b === 0 ? `Can't divide by zero${s}.` : `${a} divided by ${b} is ${a / b}${s}.`;
+    }
+    return `Got it—"${query}"${s}. Want to follow up on that or check something else?`;
+  }
+
+  // === HANDS-FREE WAKE-WORD RECOGNITION ("CLO") ===
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  let silenceTimer = null;
+  let pendingText = "";
+  let restartTimer = null;
+
+  function setupSpeech() {
+    if (!SpeechRecognition || rec) return;
+    rec = new SpeechRecognition();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = "en-GB";
+
+    rec.onresult = (event) => {
+      let chunk = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        chunk += event.results[i][0].transcript;
+      }
+      pendingText = chunk.trim();
+
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        if (!pendingText) return;
+        const spoken = pendingText;
+        pendingText = "";
+        const match = spoken.trim().match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
+        if (!match) return;
+        const cmd = match[1].trim();
+        showReplyAndSpeak(answerQuery(cmd));
+      }, 2000);
+    };
+
+    rec.onend = () => {
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(() => {
+        try { rec.start(); } catch {}
+      }, 500);
+    };
+  }
+
+  function startHandsFree() {
+    initSoundMeter();
+    setupSpeech();
+    if (rec) {
+      try { rec.start(); } catch {}
+    }
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.resume(); } catch {}
+    }
+  }
+
+  startHandsFree();
+  document.addEventListener("touchstart", startHandsFree, { passive: true });
+  document.addEventListener("click", startHandsFree);
+</script>
+</body>
+</html>
