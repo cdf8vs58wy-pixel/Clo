@@ -4,13 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>C.L.O. Dashboard</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   :root {
     --cyan: #38e8ff;
     --bg: #020817;
-    --panel: rgba(5, 16, 40, 0.85);
+    --panel: rgba(5, 16, 40, 0.88);
     --border: rgba(56, 232, 255, 0.25);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -37,21 +35,20 @@
     border: 1px solid var(--border);
     border-radius: 18px;
     padding: 14px 16px;
-    backdrop-filter: blur(10px);
   }
-  .top-row { display: flex; justify-content: space-between; align-items: center; }
+  .top-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .brand { font-size: 0.72rem; letter-spacing: 2px; color: var(--cyan); text-transform: uppercase; }
   .clock { font-size: 1.8rem; font-weight: 700; color: #fff; line-height: 1.1; }
-  .sub { font-size: 0.8rem; opacity: 0.75; }
+  .sub { font-size: 0.8rem; opacity: 0.78; }
   .weather-box { text-align: right; }
   .temp { font-size: 1.5rem; font-weight: 600; color: var(--cyan); }
   .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 10px 0 14px; }
-  canvas#orb { width: 100%; max-width: 360px; height: 200px; display: block; }
-  #status { font-size: 0.76rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; margin-top: -8px; text-align: center; }
+  canvas#orb { width: 100%; max-width: 340px; height: 190px; display: block; }
+  #status { font-size: 0.76rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; margin-top: -6px; text-align: center; }
   #ai-progress { font-size: 0.7rem; color: #7cecff; opacity: 0.85; margin-top: 4px; text-align: center; }
   #transcript { font-size: 0.84rem; opacity: 0.75; margin-top: 8px; text-align: center; min-height: 1.2em; padding: 0 8px; }
   #reply {
-    font-size: 0.94rem;
+    font-size: 0.95rem;
     line-height: 1.48;
     color: #dcf9ff;
     text-align: center;
@@ -61,45 +58,14 @@
     max-height: 180px;
     overflow-y: auto;
   }
-  #cam-card { display: none; padding: 10px; }
-  #cam-card.active { display: block; }
-  .cam-wrap {
-    position: relative;
-    width: 100%;
-    border-radius: 12px;
-    overflow: hidden;
-    border: 1px solid rgba(56, 232, 255, 0.35);
-    background: #000;
-  }
-  #cam-preview {
-    width: 100%;
-    max-height: 240px;
-    object-fit: cover;
-    display: block;
-  }
-  #cam-overlay {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-  }
-  #cam-label { font-size: 0.72rem; color: var(--cyan); margin-top: 6px; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
-  .map-card { padding: 10px; }
-  #map {
-    width: 100%;
-    height: 180px;
-    border-radius: 12px;
-    border: 1px solid rgba(56, 232, 255, 0.25);
-    filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(95%);
-  }
-  #gps-status { font-size: 0.72rem; color: var(--cyan); opacity: 0.75; margin-top: 6px; text-align: right; }
+  .loc-card { display: flex; flex-direction: column; gap: 4px; }
+  .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
+  .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.8; }
 </style>
 </head>
 <body>
 <div class="container">
 
-  <!-- Time & Weather -->
   <div class="card top-row">
     <div>
       <div class="brand">C.L.O. System</div>
@@ -113,34 +79,24 @@
     </div>
   </div>
 
-  <!-- Always-Listening Voice-Reactive Orb -->
-  <div class="card orb-wrap" id="orbCard">
-    <canvas id="orb" width="360" height="200"></canvas>
+  <div class="card orb-wrap">
+    <canvas id="orb" width="340" height="190"></canvas>
     <div id="status">Tap screen once to start</div>
-    <div id="ai-progress">Loading local Vision AI brain...</div>
+    <div id="ai-progress">Loading local AI brain...</div>
     <div id="transcript"></div>
-    <div id="reply">Say "Clo" followed by your question or command.</div>
+    <div id="reply">Say "Clo" followed by your study question.</div>
   </div>
 
-  <!-- Live Camera Preview + Tracking Path Overlay -->
-  <div class="card" id="cam-card">
-    <div class="cam-wrap">
-      <video id="cam-preview" autoplay playsinline muted></video>
-      <canvas id="cam-overlay"></canvas>
-    </div>
-    <div id="cam-label">Camera Active</div>
-  </div>
-
-  <!-- Live Tracking Map -->
-  <div class="card map-card">
-    <div id="map"></div>
-    <div id="gps-status">Waiting for precise GPS...</div>
+  <div class="card loc-card">
+    <div class="brand">Live Position</div>
+    <div class="loc-title" id="place-name">Waiting for GPS fix...</div>
+    <div class="loc-meta" id="gps-meta">Acquiring coordinates...</div>
   </div>
 
 </div>
 
 <script type="module">
-  import { AutoProcessor, AutoModelForVision2Seq, RawImage, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
+  import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
   env.allowLocalModels = false;
 
   // === CLOCK ===
@@ -152,19 +108,31 @@
   updateClock();
   setInterval(updateClock, 1000);
 
-  // === LIVE TRACKING MAP ===
-  let lat = 51.1279;
-  let lon = 1.3134;
-  let firstFix = true;
-
-  const map = L.map("map", { zoomControl: true }).setView([lat, lon], 14);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: "© OpenStreetMap"
-  }).addTo(map);
-  const marker = L.marker([lat, lon]).addTo(map);
-
+  // === LIVE GPS + REVERSE GEOCODING + WEATHER ===
+  let lat = null;
+  let lon = null;
+  let placeLabel = "your current area";
+  let lastGeoAt = 0;
   let lastWeatherAt = 0;
+
+  async function resolvePlaceName(latitude, longitude) {
+    const now = Date.now();
+    if (now - lastGeoAt < 25000) return;
+    lastGeoAt = now;
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16`;
+      const res = await fetch(url, { headers: { "Accept": "application/json" } });
+      const data = await res.json();
+      const addr = data.address || {};
+      const area = addr.road || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "Dover";
+      const town = addr.town || addr.city || addr.county || "";
+      placeLabel = town && !area.includes(town) ? `${area}, ${town}` : area;
+      document.getElementById("place-name").textContent = placeLabel;
+    } catch {
+      document.getElementById("place-name").textContent = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    }
+  }
+
   async function loadWeather(latitude, longitude) {
     const now = Date.now();
     if (now - lastWeatherAt < 60000) return;
@@ -195,24 +163,16 @@
         lat = pos.coords.latitude;
         lon = pos.coords.longitude;
         const acc = Math.round(pos.coords.accuracy);
-        marker.setLatLng([lat, lon]);
-        if (firstFix) {
-          map.setView([lat, lon], 16);
-          firstFix = false;
-        } else {
-          map.panTo([lat, lon]);
-        }
-        document.getElementById("gps-status").textContent = `Live GPS • ±${acc}m`;
+        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${acc}m`;
+        resolvePlaceName(lat, lon);
         loadWeather(lat, lon);
       },
       () => {
-        document.getElementById("gps-status").textContent = "Location blocked — enable in Settings";
-        loadWeather(lat, lon);
+        document.getElementById("place-name").textContent = "Location access off";
+        document.getElementById("gps-meta").textContent = "Enable Location & Precise Location in iPhone Settings";
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
     );
-  } else {
-    loadWeather(lat, lon);
   }
 
   // === VOICE-REACTIVE ORB ===
@@ -236,7 +196,7 @@
 
     for (let r = 0; r < 3; r++) {
       ctx.beginPath();
-      const baseRadius = 42 + r * 18;
+      const baseRadius = 40 + r * 17;
       for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.08) {
         const wave = Math.sin(a * (4 + r) + phase * (r % 2 === 0 ? 1.5 : -1.2)) * (9 + r * 4) * energy;
         const x = cx + Math.cos(a) * (baseRadius + wave);
@@ -255,231 +215,34 @@
   }
   draw();
 
-  // === CAMERA + TRACKING + LOCATING ===
-  let camStream = null;
-  let camFacing = null;
-  let trackRaf = null;
-  let findInterval = null;
-  let pathTrail = [];
-  let prevFrame = null;
-
-  const camCard = document.getElementById("cam-card");
-  const video = document.getElementById("cam-preview");
-  const overlay = document.getElementById("cam-overlay");
-  const octx = overlay.getContext("2d");
-  const camLabel = document.getElementById("cam-label");
-
-  function stopModes() {
-    if (trackRaf) {
-      cancelAnimationFrame(trackRaf);
-      trackRaf = null;
-    }
-    if (findInterval) {
-      clearInterval(findInterval);
-      findInterval = null;
-    }
-    pathTrail = [];
-    prevFrame = null;
-    octx.clearRect(0, 0, overlay.width, overlay.height);
-  }
-
-  async function ensureCamera(facingMode = "environment") {
-    camCard.classList.add("active");
-    if (camStream && camFacing === facingMode) return;
-    if (camStream) {
-      camStream.getTracks().forEach((t) => t.stop());
-      camStream = null;
-    }
-    camFacing = facingMode;
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false
-    });
-    video.srcObject = camStream;
-    await new Promise((resolve) => {
-      if (video.readyState >= 2) return resolve();
-      video.onloadedmetadata = () => resolve();
-    });
-    await new Promise((r) => setTimeout(r, 350));
-    overlay.width = video.videoWidth || 320;
-    overlay.height = video.videoHeight || 240;
-  }
-
-  async function captureFrameImage(facingMode = "environment") {
-    await ensureCamera(facingMode);
-    const snap = document.createElement("canvas");
-    snap.width = Math.min(video.videoWidth || 384, 384);
-    snap.height = Math.round(snap.width * ((video.videoHeight || 288) / (video.videoWidth || 384)));
-    snap.getContext("2d").drawImage(video, 0, 0, snap.width, snap.height);
-    return await RawImage.fromURL(snap.toDataURL("image/jpeg", 0.85));
-  }
-
-  function detectColorTarget(query) {
-    const q = query.toLowerCase();
-    if (q.includes("red")) return { name: "red", match: (r, g, b) => r > 140 && r > g * 1.45 && r > b * 1.45 };
-    if (q.includes("blue")) return { name: "blue", match: (r, g, b) => b > 130 && b > r * 1.35 && b > g * 1.2 };
-    if (q.includes("green")) return { name: "green", match: (r, g, b) => g > 125 && g > r * 1.25 && g > b * 1.25 };
-    if (q.includes("yellow")) return { name: "yellow", match: (r, g, b) => r > 150 && g > 140 && b < 95 };
-    return null;
-  }
-
-  async function startTracking(query, facingMode = "environment") {
-    stopModes();
-    await ensureCamera(facingMode);
-    const colorTarget = detectColorTarget(query);
-    camLabel.textContent = colorTarget
-      ? `Tracking ${colorTarget.name} target — say "Clo stop tracking" to end`
-      : `Tracking moving target — say "Clo stop tracking" to end`;
-
-    const w = 160;
-    const h = 120;
-    const work = document.createElement("canvas");
-    work.width = w;
-    work.height = h;
-    const wctx = work.getContext("2d", { willReadFrequently: true });
-
-    function loop() {
-      wctx.drawImage(video, 0, 0, w, h);
-      const img = wctx.getImageData(0, 0, w, h);
-      const d = img.data;
-
-      let sumX = 0, sumY = 0, count = 0;
-      let minX = w, minY = h, maxX = 0, maxY = 0;
-
-      for (let y = 0; y < h; y += 2) {
-        for (let x = 0; x < w; x += 2) {
-          const i = (y * w + x) * 4;
-          const r = d[i], g = d[i + 1], b = d[i + 2];
-          let hit = false;
-
-          if (colorTarget) {
-            hit = colorTarget.match(r, g, b);
-          } else if (prevFrame) {
-            const diff = Math.abs(r - prevFrame[i]) + Math.abs(g - prevFrame[i + 1]) + Math.abs(b - prevFrame[i + 2]);
-            hit = diff > 95;
-          }
-
-          if (hit) {
-            sumX += x;
-            sumY += y;
-            count++;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-      prevFrame = new Uint8ClampedArray(d);
-
-      octx.clearRect(0, 0, overlay.width, overlay.height);
-      const sx = overlay.width / w;
-      const sy = overlay.height / h;
-
-      if (count > 8) {
-        const cx = (sumX / count) * sx;
-        const cy = (sumY / count) * sy;
-        pathTrail.push({ x: cx, y: cy });
-        if (pathTrail.length > 45) pathTrail.shift();
-
-        octx.strokeStyle = "#38e8ff";
-        octx.lineWidth = 2.5;
-        octx.strokeRect(minX * sx, minY * sy, (maxX - minX) * sx, (maxY - minY) * sy);
-      }
-
-      if (pathTrail.length > 1) {
-        octx.beginPath();
-        octx.moveTo(pathTrail[0].x, pathTrail[0].y);
-        for (let i = 1; i < pathTrail.length; i++) {
-          octx.lineTo(pathTrail[i].x, pathTrail[i].y);
-        }
-        octx.strokeStyle = "rgba(56, 232, 255, 0.9)";
-        octx.lineWidth = 3;
-        octx.shadowColor = "#38e8ff";
-        octx.shadowBlur = 10;
-        octx.stroke();
-        octx.shadowBlur = 0;
-      }
-
-      trackRaf = requestAnimationFrame(loop);
-    }
-
-    loop();
-    return colorTarget
-      ? `Tracking the ${colorTarget.name} object on the ${facingMode === "user" ? "front" : "back"} camera.`
-      : `Tracking movement on the ${facingMode === "user" ? "front" : "back"} camera.`;
-  }
-
-  async function startLocating(targetDescription, facingMode = "environment") {
-    stopModes();
-    if (!aiReady || !model || !processor) {
-      return "My Vision AI brain is still downloading. Give it a moment and try again.";
-    }
-    await ensureCamera(facingMode);
-    camLabel.textContent = `Scanning for: ${targetDescription}`;
-    let scanning = false;
-
-    async function scanOnce() {
-      if (scanning || !findInterval) return;
-      scanning = true;
-      try {
-        const image = await captureFrameImage(facingMode);
-        const promptText = `Look carefully at this image. Is there a ${targetDescription} visible? If YES, start with "FOUND" and briefly say where it is (left, center, or right). If NO, just reply "NOT FOUND".`;
-        const messages = [{ role: "user", content: [{ type: "image" }, { type: "text", text: promptText }] }];
-        const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
-        const inputs = await processor(prompt, [image]);
-        const generatedIds = await model.generate({ ...inputs, max_new_tokens: 45, do_sample: false });
-        const trimmed = generatedIds.slice(null, [inputs.input_ids.dims.at(-1), null]);
-        const decoded = processor.batch_decode(trimmed, { skip_special_tokens: true })[0].trim();
-
-        if (decoded.toUpperCase().includes("FOUND") && !decoded.toUpperCase().includes("NOT FOUND")) {
-          stopModes();
-          camLabel.textContent = `Located: ${targetDescription}`;
-          speak(`I found your ${targetDescription}. ${decoded.replace(/FOUND[:.,]?\s*/i, "")}`);
-        } else {
-          document.getElementById("reply").textContent = `Scanning for ${targetDescription}... not in view yet.`;
-        }
-      } catch {}
-      scanning = false;
-    }
-
-    findInterval = setInterval(scanOnce, 3500);
-    scanOnce();
-    return `Scanning the ${facingMode === "user" ? "front" : "back"} camera for your ${targetDescription}.`;
-  }
-
-  // === ON-DEVICE VISION + LANGUAGE AI (SmolVLM-256M-Instruct) ===
-  const MODEL_ID = "HuggingFaceTB/SmolVLM-256M-Instruct";
-  let processor = null;
-  let model = null;
+  // === ON-DEVICE TEXT AI (Low-memory q4) ===
+  let generator = null;
   let aiReady = false;
   let isThinking = false;
   const progressEl = document.getElementById("ai-progress");
 
-  async function initVisionAI() {
+  async function initAI() {
     try {
-      const hasWebGPU = "gpu" in navigator && (await navigator.gpu.requestAdapter().catch(() => null));
-      const device = hasWebGPU ? "webgpu" : "wasm";
-      progressEl.textContent = `Loading Vision AI (${device.toUpperCase()})...`;
-
-      processor = await AutoProcessor.from_pretrained(MODEL_ID);
-      model = await AutoModelForVision2Seq.from_pretrained(MODEL_ID, {
-        device,
-        dtype: hasWebGPU ? "fp16" : "q4",
-        progress_callback: (info) => {
-          if (info.status === "progress" && typeof info.progress === "number") {
-            progressEl.textContent = `Downloading Vision AI: ${Math.round(info.progress)}%`;
+      progressEl.textContent = "Downloading compact AI brain...";
+      generator = await pipeline(
+        "text-generation",
+        "HuggingFaceTB/SmolLM2-360M-Instruct",
+        {
+          dtype: "q4",
+          progress_callback: (info) => {
+            if (info.status === "progress" && typeof info.progress === "number") {
+              progressEl.textContent = `Loading AI brain: ${Math.round(info.progress)}%`;
+            }
           }
         }
-      });
-
+      );
       aiReady = true;
-      progressEl.textContent = `Vision AI ready (${device.toUpperCase()})`;
+      progressEl.textContent = "Local AI ready";
     } catch {
-      progressEl.textContent = "Vision AI failed to load — check connection/RAM";
+      progressEl.textContent = "AI load failed — quick tools still active";
     }
   }
-  initVisionAI();
+  initAI();
 
   function speak(text) {
     document.getElementById("reply").textContent = text;
@@ -491,25 +254,13 @@
     }
   }
 
-  // Require starting with wake word "clo" (plus common speech-to-text variants "chloe" / "cleo")
   function extractCommandAfterWakeWord(rawSpeech) {
-    const cleaned = rawSpeech.trim();
-    const match = cleaned.match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
+    const match = rawSpeech.trim().match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
     return match ? match[1].trim() : null;
   }
 
   async function answerQuery(query) {
     const q = query.toLowerCase();
-
-    if (q.includes("stop tracking") || q.includes("stop scanning") || q.includes("stop following") || q.includes("close camera")) {
-      stopModes();
-      if (camStream) {
-        camStream.getTracks().forEach((t) => t.stop());
-        camStream = null;
-      }
-      camCard.classList.remove("active");
-      return "Stopped camera tracking.";
-    }
 
     if (q.includes("what time") || q.includes("the time")) {
       return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
@@ -520,62 +271,32 @@
     if (q.includes("weather") || q.includes("temperature")) {
       const t = document.getElementById("temp").textContent;
       const d = document.getElementById("weather-desc").textContent;
-      return `It is currently ${t} and ${d.toLowerCase()} where you are.`;
+      return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}.`;
     }
     if (q.includes("where am i") || q.includes("my location")) {
-      return `You are at latitude ${lat.toFixed(4)}, longitude ${lon.toFixed(4)}.`;
+      if (lat === null) return "I am still waiting for a GPS fix.";
+      return `You are near ${placeLabel}, at ${lat.toFixed(4)}, ${lon.toFixed(4)}.`;
     }
 
-    const wantsFront = q.includes("front camera") || q.includes("selfie camera");
-    const facing = wantsFront ? "user" : "environment";
-
-    if (q.includes("follow") || q.includes("track")) {
-      return await startTracking(query, facing);
-    }
-
-    const findMatch = q.match(/(?:find|locate)\s+(?:my\s+|the\s+|a\s+|an\s+)?(.+)/i);
-    if (findMatch && findMatch[1]) {
-      return await startLocating(findMatch[1].replace(/[?.!]+$/, "").trim(), facing);
-    }
-
-    if (!aiReady || !model || !processor) {
-      return "My Vision AI brain is still downloading. Give it a moment and ask again.";
-    }
-
-    const wantsBack = q.includes("back camera") || q.includes("rear camera") || q.includes("what is this") || q.includes("in my hand");
-    const wantsCamera = wantsFront || wantsBack;
-
-    document.getElementById("status").textContent = wantsCamera ? "Looking..." : "Thinking...";
-    document.getElementById("reply").textContent = wantsCamera ? "Checking camera..." : "Thinking through that...";
-
-    try {
-      let messages;
-      let inputs;
-
-      if (wantsCamera) {
-        const image = await captureFrameImage(facing);
-        messages = [{ role: "user", content: [{ type: "image" }, { type: "text", text: query }] }];
-        const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
-        inputs = await processor(prompt, [image]);
-      } else {
-        messages = [
-          { role: "system", content: "You are Clo, a clear, accurate assistant. Answer concisely in 2 to 4 sentences." },
+    if (aiReady && generator) {
+      document.getElementById("status").textContent = "Thinking...";
+      document.getElementById("reply").textContent = "Thinking through that...";
+      try {
+        const messages = [
+          { role: "system", content: "You are Clo, a clear study assistant. Answer accurately and concisely in 2 to 4 sentences." },
           { role: "user", content: query }
         ];
-        const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
-        inputs = await processor(prompt);
+        const output = await generator(messages, { max_new_tokens: 140, do_sample: false });
+        const reply = output[0].generated_text.at(-1)?.content?.trim() || "I couldn't form an answer for that.";
+        document.getElementById("status").textContent = "Listening for 'Clo'";
+        return reply;
+      } catch {
+        document.getElementById("status").textContent = "Listening for 'Clo'";
+        return "Memory got tight on that answer. Try a shorter question.";
       }
-
-      const generatedIds = await model.generate({ ...inputs, max_new_tokens: 140, do_sample: false });
-      const trimmed = generatedIds.slice(null, [inputs.input_ids.dims.at(-1), null]);
-      const decoded = processor.batch_decode(trimmed, { skip_special_tokens: true })[0].trim();
-
-      document.getElementById("status").textContent = "Listening for 'Clo'";
-      return decoded || "I couldn't form a clear answer for that.";
-    } catch {
-      document.getElementById("status").textContent = "Listening for 'Clo'";
-      return "Sorry, I hit a camera or memory limit on that request. Try again with a shorter question.";
     }
+
+    return "My local AI brain is still loading. Give it a moment and ask again.";
   }
 
   // === ALWAYS-LISTENING + WAKE WORD + 2-SECOND SILENCE AUTO-REPLY ===
@@ -628,10 +349,7 @@
         pendingText = "";
 
         const command = extractCommandAfterWakeWord(spoken);
-        if (!command) {
-          // Did not start with "Clo" + question -> do not respond
-          return;
-        }
+        if (!command) return;
 
         isThinking = true;
         const answer = await answerQuery(command);
