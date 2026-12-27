@@ -119,7 +119,7 @@
     <div id="status">Tap screen once to start</div>
     <div id="ai-progress">Loading local Vision AI brain...</div>
     <div id="transcript"></div>
-    <div id="reply">At your service. Say "follow that red car", "find my black and white clock", or "stop tracking".</div>
+    <div id="reply">Say "Clo" followed by your question or command.</div>
   </div>
 
   <!-- Live Camera Preview + Tracking Path Overlay -->
@@ -328,8 +328,8 @@
     await ensureCamera(facingMode);
     const colorTarget = detectColorTarget(query);
     camLabel.textContent = colorTarget
-      ? `Tracking ${colorTarget.name} target — say "stop tracking" to end`
-      : `Tracking moving target — say "stop tracking" to end`;
+      ? `Tracking ${colorTarget.name} target — say "Clo stop tracking" to end`
+      : `Tracking moving target — say "Clo stop tracking" to end`;
 
     const w = 160;
     const h = 120;
@@ -382,13 +382,11 @@
         pathTrail.push({ x: cx, y: cy });
         if (pathTrail.length > 45) pathTrail.shift();
 
-        // Draw target box
         octx.strokeStyle = "#38e8ff";
         octx.lineWidth = 2.5;
         octx.strokeRect(minX * sx, minY * sy, (maxX - minX) * sx, (maxY - minY) * sy);
       }
 
-      // Draw glowing path trail
       if (pathTrail.length > 1) {
         octx.beginPath();
         octx.moveTo(pathTrail[0].x, pathTrail[0].y);
@@ -408,8 +406,8 @@
 
     loop();
     return colorTarget
-      ? `Tracking the ${colorTarget.name} object on the ${facingMode === "user" ? "front" : "back"} camera. Say stop tracking when you're done.`
-      : `Tracking movement on the ${facingMode === "user" ? "front" : "back"} camera. Say stop tracking when you're done.`;
+      ? `Tracking the ${colorTarget.name} object on the ${facingMode === "user" ? "front" : "back"} camera.`
+      : `Tracking movement on the ${facingMode === "user" ? "front" : "back"} camera.`;
   }
 
   async function startLocating(targetDescription, facingMode = "environment") {
@@ -447,7 +445,7 @@
 
     findInterval = setInterval(scanOnce, 3500);
     scanOnce();
-    return `Scanning the ${facingMode === "user" ? "front" : "back"} camera for your ${targetDescription}. Move your phone slowly around the room.`;
+    return `Scanning the ${facingMode === "user" ? "front" : "back"} camera for your ${targetDescription}.`;
   }
 
   // === ON-DEVICE VISION + LANGUAGE AI (SmolVLM-256M-Instruct) ===
@@ -493,10 +491,16 @@
     }
   }
 
+  // Require starting with wake word "clo" (plus common speech-to-text variants "chloe" / "cleo")
+  function extractCommandAfterWakeWord(rawSpeech) {
+    const cleaned = rawSpeech.trim();
+    const match = cleaned.match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
+    return match ? match[1].trim() : null;
+  }
+
   async function answerQuery(query) {
     const q = query.toLowerCase();
 
-    // Stop active tracking/scanning
     if (q.includes("stop tracking") || q.includes("stop scanning") || q.includes("stop following") || q.includes("close camera")) {
       stopModes();
       if (camStream) {
@@ -507,7 +511,6 @@
       return "Stopped camera tracking.";
     }
 
-    // Instant live device tools
     if (q.includes("what time") || q.includes("the time")) {
       return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
     }
@@ -526,12 +529,10 @@
     const wantsFront = q.includes("front camera") || q.includes("selfie camera");
     const facing = wantsFront ? "user" : "environment";
 
-    // Follow / Track command
     if (q.includes("follow") || q.includes("track")) {
       return await startTracking(query, facing);
     }
 
-    // Find / Locate command
     const findMatch = q.match(/(?:find|locate)\s+(?:my\s+|the\s+|a\s+|an\s+)?(.+)/i);
     if (findMatch && findMatch[1]) {
       return await startLocating(findMatch[1].replace(/[?.!]+$/, "").trim(), facing);
@@ -541,7 +542,6 @@
       return "My Vision AI brain is still downloading. Give it a moment and ask again.";
     }
 
-    // Single-frame camera look
     const wantsBack = q.includes("back camera") || q.includes("rear camera") || q.includes("what is this") || q.includes("in my hand");
     const wantsCamera = wantsFront || wantsBack;
 
@@ -570,15 +570,15 @@
       const trimmed = generatedIds.slice(null, [inputs.input_ids.dims.at(-1), null]);
       const decoded = processor.batch_decode(trimmed, { skip_special_tokens: true })[0].trim();
 
-      document.getElementById("status").textContent = "Listening";
+      document.getElementById("status").textContent = "Listening for 'Clo'";
       return decoded || "I couldn't form a clear answer for that.";
     } catch {
-      document.getElementById("status").textContent = "Listening";
+      document.getElementById("status").textContent = "Listening for 'Clo'";
       return "Sorry, I hit a camera or memory limit on that request. Try again with a shorter question.";
     }
   }
 
-  // === ALWAYS-LISTENING + 2-SECOND SILENCE AUTO-REPLY ===
+  // === ALWAYS-LISTENING + WAKE WORD + 2-SECOND SILENCE AUTO-REPLY ===
   let started = false;
   let silenceTimer = null;
   let pendingText = "";
@@ -586,7 +586,7 @@
   async function startCloAudio() {
     if (started) return;
     started = true;
-    document.getElementById("status").textContent = "Listening";
+    document.getElementById("status").textContent = "Listening for 'Clo'";
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -623,14 +623,20 @@
 
       clearTimeout(silenceTimer);
       silenceTimer = setTimeout(async () => {
-        if (pendingText && !isThinking) {
-          isThinking = true;
-          const question = pendingText;
-          pendingText = "";
-          const answer = await answerQuery(question);
-          speak(answer);
-          isThinking = false;
+        if (!pendingText || isThinking) return;
+        const spoken = pendingText;
+        pendingText = "";
+
+        const command = extractCommandAfterWakeWord(spoken);
+        if (!command) {
+          // Did not start with "Clo" + question -> do not respond
+          return;
         }
+
+        isThinking = true;
+        const answer = await answerQuery(command);
+        speak(answer);
+        isThinking = false;
       }, 2000);
     };
 
