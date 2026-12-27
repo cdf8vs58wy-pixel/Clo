@@ -82,7 +82,7 @@
   <div class="card orb-wrap">
     <canvas id="orb" width="340" height="190"></canvas>
     <div id="status">Tap screen once to start</div>
-    <div id="ai-progress">Loading local AI brain...</div>
+    <div id="ai-progress">Loading fast local AI brain...</div>
     <div id="transcript"></div>
     <div id="reply">Say "Clo" followed by your study question.</div>
   </div>
@@ -215,7 +215,7 @@
   }
   draw();
 
-  // === ON-DEVICE TEXT AI (Low-memory q4) ===
+  // === FAST LIGHTWEIGHT ON-DEVICE AI (SmolLM2-135M-Instruct q4) ===
   let generator = null;
   let aiReady = false;
   let isThinking = false;
@@ -223,10 +223,10 @@
 
   async function initAI() {
     try {
-      progressEl.textContent = "Downloading compact AI brain...";
+      progressEl.textContent = "Downloading fast AI brain...";
       generator = await pipeline(
         "text-generation",
-        "HuggingFaceTB/SmolLM2-360M-Instruct",
+        "HuggingFaceTB/SmolLM2-135M-Instruct",
         {
           dtype: "q4",
           progress_callback: (info) => {
@@ -237,7 +237,7 @@
         }
       );
       aiReady = true;
-      progressEl.textContent = "Local AI ready";
+      progressEl.textContent = "Fast local AI ready";
     } catch {
       progressEl.textContent = "AI load failed — quick tools still active";
     }
@@ -249,7 +249,7 @@
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 1.0;
+      utter.rate = 1.05;
       window.speechSynthesis.speak(utter);
     }
   }
@@ -280,19 +280,19 @@
 
     if (aiReady && generator) {
       document.getElementById("status").textContent = "Thinking...";
-      document.getElementById("reply").textContent = "Thinking through that...";
+      document.getElementById("reply").textContent = "Thinking...";
       try {
         const messages = [
-          { role: "system", content: "You are Clo, a clear study assistant. Answer accurately and concisely in 2 to 4 sentences." },
+          { role: "system", content: "You are Clo, a concise study assistant. Reply in 1 to 2 short sentences." },
           { role: "user", content: query }
         ];
-        const output = await generator(messages, { max_new_tokens: 140, do_sample: false });
-        const reply = output[0].generated_text.at(-1)?.content?.trim() || "I couldn't form an answer for that.";
+        const output = await generator(messages, { max_new_tokens: 75, do_sample: false });
+        const reply = output[0].generated_text.at(-1)?.content?.trim() || "I couldn't answer that.";
         document.getElementById("status").textContent = "Listening for 'Clo'";
         return reply;
       } catch {
         document.getElementById("status").textContent = "Listening for 'Clo'";
-        return "Memory got tight on that answer. Try a shorter question.";
+        return "Memory limit hit on that prompt. Try a shorter question.";
       }
     }
 
