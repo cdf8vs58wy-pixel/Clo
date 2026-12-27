@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>C.L.O. Dashboard</title>
+<title>CLO Dashboard</title>
 <style>
   :root {
     --cyan: #38e8ff;
@@ -52,7 +52,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.82rem;
+    font-size: 0.92rem;
+    font-weight: 700;
     letter-spacing: 2px;
     color: var(--cyan);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -78,6 +79,30 @@
   .msg { font-size: 0.9rem; line-height: 1.4; padding: 8px 10px; border-radius: 10px; }
   .msg.user { background: rgba(255, 255, 255, 0.08); align-self: flex-end; color: #fff; max-width: 90%; }
   .msg.clo { background: rgba(56, 232, 255, 0.14); border: 1px solid rgba(56, 232, 255, 0.3); align-self: flex-start; color: #dcf9ff; max-width: 92%; }
+  .ask-row {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .ask-input {
+    flex: 1;
+    background: rgba(2, 8, 23, 0.8);
+    border: 1px solid rgba(56, 232, 255, 0.3);
+    border-radius: 10px;
+    padding: 8px 10px;
+    color: #fff;
+    font-size: 0.86rem;
+  }
+  .ask-btn {
+    background: rgba(56, 232, 255, 0.18);
+    border: 1px solid var(--cyan);
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: var(--cyan);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
   .loc-card { display: flex; flex-direction: column; gap: 6px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
   .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.85; }
@@ -117,7 +142,7 @@
 
   <div class="card top-row">
     <div>
-      <div class="brand">C.L.O. System</div>
+      <div class="brand">CLO System</div>
       <div class="clock" id="clock">--:--</div>
       <div class="sub" id="date">---</div>
     </div>
@@ -129,11 +154,15 @@
   </div>
 
   <div class="card orb-wrap">
-    <div class="orb" id="orb">C.L.O.</div>
-    <div id="status">Listening for "Clo"...</div>
+    <div class="orb" id="orb">CLO</div>
+    <div id="status">Tap screen to activate voice</div>
     <div class="chat-log" id="chat-log">
       <div class="msg clo"><strong>Clo:</strong> Ready when you are. Say "Clo" followed by your question—I'll speak and write my reply here.</div>
     </div>
+    <form class="ask-row" id="ask-form">
+      <input class="ask-input" id="ask-input" type="text" placeholder='Ask Clo (e.g. "Clo what is the weather?")' autocomplete="off" />
+      <button class="ask-btn" type="submit">Ask</button>
+    </form>
   </div>
 
   <div class="card loc-card">
@@ -173,14 +202,16 @@
   function speakAndWrite(text) {
     addMessage("clo", text);
     if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = "en-GB";
-      utter.rate = 1.02;
-      utter.onstart = () => orb.classList.add("speaking");
-      utter.onend = () => orb.classList.remove("speaking");
-      utter.onerror = () => orb.classList.remove("speaking");
-      window.speechSynthesis.speak(utter);
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "en-GB";
+        utter.rate = 1.02;
+        utter.onstart = () => orb.classList.add("speaking");
+        utter.onend = () => orb.classList.remove("speaking");
+        utter.onerror = () => orb.classList.remove("speaking");
+        window.speechSynthesis.speak(utter);
+      } catch {}
     }
   }
 
@@ -200,15 +231,9 @@
     const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
     const tileX = Math.floor(xFloat);
     const tileY = Math.floor(yFloat);
-    const key = `${zoom}/${tileX}/${tileY}`;
-    const img = document.getElementById("mini-map-img");
-    const dot = document.getElementById("map-dot");
-    if (key !== lastTileKey) {
-      lastTileKey = key;
-      img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
+    const key = `${zoom}/${tileX}/${tileY}`; const img = document.getElementById("mini-map-img"); const dot = document.getElementById("map-dot"); if (key !== lastTileKey) { lastTileKey = key; img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
     }
-    dot.style.left = `${(xFloat - tileX) * 100}%`;
-    dot.style.top = `${(yFloat - tileY) * 100}%`;
+    dot.style.left = `${(xFloat - tileX) * 100}\%`; dot.style.top = `${(yFloat - tileY) * 100}%`;
   }
 
   async function resolvePlaceName(latitude, longitude) {
@@ -221,10 +246,10 @@
       const addr = data.address || {};
       const area = addr.road || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "";
       const town = addr.town || addr.city || addr.county || "";
-      placeLabel = area && town && !area.toLowerCase().includes(town.toLowerCase()) ? `${area}, ${town}` : (area || town || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+      placeLabel = area && town && !area.toLowerCase().includes(town.toLowerCase()) ? `${area},${town}` : (area || town || `${latitude.toFixed(4)},${longitude.toFixed(4)}`);
       document.getElementById("place-name").textContent = placeLabel;
     } catch {
-      document.getElementById("place-name").textContent = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      document.getElementById("place-name").textContent = `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
     }
   }
 
@@ -236,131 +261,4 @@
       const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`);
       const data = await res.json();
       const c = data.current;
-      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`;
-      document.getElementById("wind").textContent = `Wind: ${Math.round(c.wind_speed_10m)} km/h`;
-      const code = c.weather_code;
-      document.getElementById("weather-desc").textContent = code >= 80 ? "Showers" : code >= 71 ? "Snow" : code >= 51 ? "Rain" : code >= 45 ? "Foggy" : code >= 1 ? "Cloudy" : "Clear";
-    } catch {
-      document.getElementById("weather-desc").textContent = "Weather offline";
-    }
-  }
-
-  // Load Dover map & weather immediately on page open
-  updateMiniMap(lat, lon);
-  loadWeather(lat, lon);
-
-  if (navigator.geolocation) {
-    navigator.geolocation.watchPosition(
-      (pos) => {
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${Math.round(pos.coords.accuracy)}m`;
-        updateMiniMap(lat, lon);
-        resolvePlaceName(lat, lon);
-        loadWeather(lat, lon);
-      },
-      (err) => {
-        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • GPS error ${err.code}`;
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-    );
-  }
-
-  // === ANSWERS ===
-  let replyCount = 0;
-  function maybeSir() {
-    replyCount++;
-    return replyCount % 3 === 1 ? ", sir" : "";
-  }
-
-  function extractCommand(raw) {
-    const m = raw.trim().match(/^(?:clo|chloe|cleo)[\s,.:;-]+(.+)$/i);
-    return m ? m[1].trim() : null;
-  }
-
-  function answerQuery(query) {
-    const q = query.toLowerCase();
-    const s = maybeSir();
-    if (/\b(hello|hi|hey|good morning|good evening)\b/.test(q)) return `Hello${s}. All systems are online—what would you like to check?`;
-    if (q.includes("how are you")) return `Running smoothly${s}. Ready whenever you are.`;
-    if (q.includes("what time") || q.includes("the time")) return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`;
-    if (q.includes("what date") || q.includes("what day")) return `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}${s}.`;
-    if (q.includes("weather") || q.includes("temperature")) {
-      const t = document.getElementById("temp").textContent;
-      const d = document.getElementById("weather-desc").textContent;
-      return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}.`;
-    }
-    if (q.includes("where am i") || q.includes("my location")) {
-      return `You are near ${placeLabel}${s}.`;
-    }
-    const math = q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|multiplied by|\*|x|divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
-    if (math) {
-      const a = parseFloat(math[1]), op = math[2], b = parseFloat(math[3]);
-      if (/plus|\+/i.test(op)) return `${a} plus ${b} is ${a + b}${s}.`;
-      if (/minus|-/i.test(op)) return `${a} minus ${b} is ${a - b}${s}.`;
-      if (/times|multiplied by|\*|\bx\b/i.test(op)) return `${a} times ${b} is ${a * b}${s}.`;
-      if (/divided by|over|\//i.test(op)) return b === 0 ? `You cannot divide by zero${s}.` : `${a} divided by ${b} is ${a / b}${s}.`;
-    }
-    return `I heard "${query}"${s}. What would you like to look at next?`;
-  }
-
-  // === ALWAYS-LISTENING (AUTO-START, NO BUTTONS) ===
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null;
-  let listeningStarted = false;
-  let silenceTimer = null;
-  let pendingText = "";
-
-  function startListening() {
-    if (listeningStarted) return;
-    if (!SpeechRecognition) {
-      document.getElementById("status").textContent = "Speech not supported";
-      return;
-    }
-    listeningStarted = true;
-    rec = new SpeechRecognition();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = "en-GB";
-
-    rec.onstart = () => { document.getElementById("status").textContent = "Listening for 'Clo'..."; };
-    rec.onerror = (e) => { document.getElementById("status").textContent = "Mic: " + e.error; };
-    rec.onresult = (event) => {
-      let chunk = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        chunk += event.results[i][0].transcript;
-      }
-      pendingText = chunk.trim();
-      document.getElementById("status").textContent = "Hearing: " + pendingText.slice(-30);
-
-      clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(() => {
-        if (!pendingText) return;
-        const spoken = pendingText;
-        pendingText = "";
-        const cmd = extractCommand(spoken);
-        if (!cmd) return;
-        addMessage("user", cmd);
-        speakAndWrite(answerQuery(cmd));
-        document.getElementById("status").textContent = "Listening for 'Clo'...";
-      }, 2000);
-    };
-    rec.onend = () => {
-      try { rec.start(); } catch {}
-    };
-    try { rec.start(); } catch {}
-  }
-
-  // Try starting automatically, and also unlock audio on first tap anywhere on screen
-  startListening();
-  document.body.addEventListener("touchstart", () => {
-    startListening();
-    if ("speechSynthesis" in window) window.speechSynthesis.resume();
-  }, { once: true });
-  document.body.addEventListener("click", () => {
-    startListening();
-    if ("speechSynthesis" in window) window.speechSynthesis.resume();
-  }, { once: true });
-</script>
-</body>
-</html>
+      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`; document.getElementById("wind").textContent = `Wind: ${
