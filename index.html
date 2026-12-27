@@ -46,14 +46,49 @@
   .weather-box { text-align: right; }
   .temp { font-size: 1.5rem; font-weight: 600; color: var(--cyan); }
   .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 10px 0 14px; }
-  canvas { width: 100%; max-width: 360px; height: 220px; display: block; }
-  #status { font-size: 0.78rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; margin-top: -8px; }
-  #transcript { font-size: 0.85rem; opacity: 0.7; margin-top: 8px; text-align: center; min-height: 1.2em; padding: 0 8px; }
-  #reply { font-size: 0.95rem; line-height: 1.45; color: #dcf9ff; text-align: center; margin-top: 6px; padding: 0 8px; min-height: 2.4em; }
+  canvas#orb { width: 100%; max-width: 360px; height: 200px; display: block; }
+  #status { font-size: 0.76rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; margin-top: -8px; text-align: center; }
+  #ai-progress { font-size: 0.7rem; color: #7cecff; opacity: 0.85; margin-top: 4px; text-align: center; }
+  #transcript { font-size: 0.84rem; opacity: 0.75; margin-top: 8px; text-align: center; min-height: 1.2em; padding: 0 8px; }
+  #reply {
+    font-size: 0.94rem;
+    line-height: 1.48;
+    color: #dcf9ff;
+    text-align: center;
+    margin-top: 6px;
+    padding: 0 8px;
+    min-height: 2.8em;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  #cam-card { display: none; padding: 10px; }
+  #cam-card.active { display: block; }
+  .cam-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(56, 232, 255, 0.35);
+    background: #000;
+  }
+  #cam-preview {
+    width: 100%;
+    max-height: 240px;
+    object-fit: cover;
+    display: block;
+  }
+  #cam-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  #cam-label { font-size: 0.72rem; color: var(--cyan); margin-top: 6px; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
   .map-card { padding: 10px; }
   #map {
     width: 100%;
-    height: 200px;
+    height: 180px;
     border-radius: 12px;
     border: 1px solid rgba(56, 232, 255, 0.25);
     filter: invert(90%) hue-rotate(180deg) brightness(92%) contrast(95%);
@@ -80,10 +115,20 @@
 
   <!-- Always-Listening Voice-Reactive Orb -->
   <div class="card orb-wrap" id="orbCard">
-    <canvas id="orb" width="360" height="220"></canvas>
+    <canvas id="orb" width="360" height="200"></canvas>
     <div id="status">Tap screen once to start</div>
+    <div id="ai-progress">Loading local Vision AI brain...</div>
     <div id="transcript"></div>
-    <div id="reply">At your service. Clo is always listening.</div>
+    <div id="reply">At your service. Say "follow that red car", "find my black and white clock", or "stop tracking".</div>
+  </div>
+
+  <!-- Live Camera Preview + Tracking Path Overlay -->
+  <div class="card" id="cam-card">
+    <div class="cam-wrap">
+      <video id="cam-preview" autoplay playsinline muted></video>
+      <canvas id="cam-overlay"></canvas>
+    </div>
+    <div id="cam-label">Camera Active</div>
   </div>
 
   <!-- Live Tracking Map -->
@@ -94,7 +139,10 @@
 
 </div>
 
-<script>
+<script type="module">
+  import { AutoProcessor, AutoModelForVision2Seq, RawImage, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
+  env.allowLocalModels = false;
+
   // === CLOCK ===
   function updateClock() {
     const now = new Date();
@@ -104,7 +152,7 @@
   updateClock();
   setInterval(updateClock, 1000);
 
-  // === LIVE TRACKING MAP (OpenStreetMap + Leaflet) ===
+  // === LIVE TRACKING MAP ===
   let lat = 51.1279;
   let lon = 1.3134;
   let firstFix = true;
@@ -116,11 +164,10 @@
   }).addTo(map);
   const marker = L.marker([lat, lon]).addTo(map);
 
-  // === WEATHER (Open-Meteo) ===
   let lastWeatherAt = 0;
   async function loadWeather(latitude, longitude) {
     const now = Date.now();
-    if (now - lastWeatherAt < 60000) return; // refresh max once per min
+    if (now - lastWeatherAt < 60000) return;
     lastWeatherAt = now;
     try {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`;
@@ -142,7 +189,6 @@
     }
   }
 
-  // Continuous GPS tracking as you move
   if (navigator.geolocation) {
     navigator.geolocation.watchPosition(
       (pos) => {
@@ -190,7 +236,7 @@
 
     for (let r = 0; r < 3; r++) {
       ctx.beginPath();
-      const baseRadius = 46 + r * 20;
+      const baseRadius = 42 + r * 18;
       for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.08) {
         const wave = Math.sin(a * (4 + r) + phase * (r % 2 === 0 ? 1.5 : -1.2)) * (9 + r * 4) * energy;
         const x = cx + Math.cos(a) * (baseRadius + wave);
@@ -209,10 +255,233 @@
   }
   draw();
 
-  // === ALWAYS-LISTENING + 2-SECOND SILENCE AUTO-REPLY ===
-  let started = false;
-  let silenceTimer = null;
-  let pendingText = "";
+  // === CAMERA + TRACKING + LOCATING ===
+  let camStream = null;
+  let camFacing = null;
+  let trackRaf = null;
+  let findInterval = null;
+  let pathTrail = [];
+  let prevFrame = null;
+
+  const camCard = document.getElementById("cam-card");
+  const video = document.getElementById("cam-preview");
+  const overlay = document.getElementById("cam-overlay");
+  const octx = overlay.getContext("2d");
+  const camLabel = document.getElementById("cam-label");
+
+  function stopModes() {
+    if (trackRaf) {
+      cancelAnimationFrame(trackRaf);
+      trackRaf = null;
+    }
+    if (findInterval) {
+      clearInterval(findInterval);
+      findInterval = null;
+    }
+    pathTrail = [];
+    prevFrame = null;
+    octx.clearRect(0, 0, overlay.width, overlay.height);
+  }
+
+  async function ensureCamera(facingMode = "environment") {
+    camCard.classList.add("active");
+    if (camStream && camFacing === facingMode) return;
+    if (camStream) {
+      camStream.getTracks().forEach((t) => t.stop());
+      camStream = null;
+    }
+    camFacing = facingMode;
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    video.srcObject = camStream;
+    await new Promise((resolve) => {
+      if (video.readyState >= 2) return resolve();
+      video.onloadedmetadata = () => resolve();
+    });
+    await new Promise((r) => setTimeout(r, 350));
+    overlay.width = video.videoWidth || 320;
+    overlay.height = video.videoHeight || 240;
+  }
+
+  async function captureFrameImage(facingMode = "environment") {
+    await ensureCamera(facingMode);
+    const snap = document.createElement("canvas");
+    snap.width = Math.min(video.videoWidth || 384, 384);
+    snap.height = Math.round(snap.width * ((video.videoHeight || 288) / (video.videoWidth || 384)));
+    snap.getContext("2d").drawImage(video, 0, 0, snap.width, snap.height);
+    return await RawImage.fromURL(snap.toDataURL("image/jpeg", 0.85));
+  }
+
+  function detectColorTarget(query) {
+    const q = query.toLowerCase();
+    if (q.includes("red")) return { name: "red", match: (r, g, b) => r > 140 && r > g * 1.45 && r > b * 1.45 };
+    if (q.includes("blue")) return { name: "blue", match: (r, g, b) => b > 130 && b > r * 1.35 && b > g * 1.2 };
+    if (q.includes("green")) return { name: "green", match: (r, g, b) => g > 125 && g > r * 1.25 && g > b * 1.25 };
+    if (q.includes("yellow")) return { name: "yellow", match: (r, g, b) => r > 150 && g > 140 && b < 95 };
+    return null;
+  }
+
+  async function startTracking(query, facingMode = "environment") {
+    stopModes();
+    await ensureCamera(facingMode);
+    const colorTarget = detectColorTarget(query);
+    camLabel.textContent = colorTarget
+      ? `Tracking ${colorTarget.name} target — say "stop tracking" to end`
+      : `Tracking moving target — say "stop tracking" to end`;
+
+    const w = 160;
+    const h = 120;
+    const work = document.createElement("canvas");
+    work.width = w;
+    work.height = h;
+    const wctx = work.getContext("2d", { willReadFrequently: true });
+
+    function loop() {
+      wctx.drawImage(video, 0, 0, w, h);
+      const img = wctx.getImageData(0, 0, w, h);
+      const d = img.data;
+
+      let sumX = 0, sumY = 0, count = 0;
+      let minX = w, minY = h, maxX = 0, maxY = 0;
+
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          const i = (y * w + x) * 4;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          let hit = false;
+
+          if (colorTarget) {
+            hit = colorTarget.match(r, g, b);
+          } else if (prevFrame) {
+            const diff = Math.abs(r - prevFrame[i]) + Math.abs(g - prevFrame[i + 1]) + Math.abs(b - prevFrame[i + 2]);
+            hit = diff > 95;
+          }
+
+          if (hit) {
+            sumX += x;
+            sumY += y;
+            count++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      prevFrame = new Uint8ClampedArray(d);
+
+      octx.clearRect(0, 0, overlay.width, overlay.height);
+      const sx = overlay.width / w;
+      const sy = overlay.height / h;
+
+      if (count > 8) {
+        const cx = (sumX / count) * sx;
+        const cy = (sumY / count) * sy;
+        pathTrail.push({ x: cx, y: cy });
+        if (pathTrail.length > 45) pathTrail.shift();
+
+        // Draw target box
+        octx.strokeStyle = "#38e8ff";
+        octx.lineWidth = 2.5;
+        octx.strokeRect(minX * sx, minY * sy, (maxX - minX) * sx, (maxY - minY) * sy);
+      }
+
+      // Draw glowing path trail
+      if (pathTrail.length > 1) {
+        octx.beginPath();
+        octx.moveTo(pathTrail[0].x, pathTrail[0].y);
+        for (let i = 1; i < pathTrail.length; i++) {
+          octx.lineTo(pathTrail[i].x, pathTrail[i].y);
+        }
+        octx.strokeStyle = "rgba(56, 232, 255, 0.9)";
+        octx.lineWidth = 3;
+        octx.shadowColor = "#38e8ff";
+        octx.shadowBlur = 10;
+        octx.stroke();
+        octx.shadowBlur = 0;
+      }
+
+      trackRaf = requestAnimationFrame(loop);
+    }
+
+    loop();
+    return colorTarget
+      ? `Tracking the ${colorTarget.name} object on the ${facingMode === "user" ? "front" : "back"} camera. Say stop tracking when you're done.`
+      : `Tracking movement on the ${facingMode === "user" ? "front" : "back"} camera. Say stop tracking when you're done.`;
+  }
+
+  async function startLocating(targetDescription, facingMode = "environment") {
+    stopModes();
+    if (!aiReady || !model || !processor) {
+      return "My Vision AI brain is still downloading. Give it a moment and try again.";
+    }
+    await ensureCamera(facingMode);
+    camLabel.textContent = `Scanning for: ${targetDescription}`;
+    let scanning = false;
+
+    async function scanOnce() {
+      if (scanning || !findInterval) return;
+      scanning = true;
+      try {
+        const image = await captureFrameImage(facingMode);
+        const promptText = `Look carefully at this image. Is there a ${targetDescription} visible? If YES, start with "FOUND" and briefly say where it is (left, center, or right). If NO, just reply "NOT FOUND".`;
+        const messages = [{ role: "user", content: [{ type: "image" }, { type: "text", text: promptText }] }];
+        const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
+        const inputs = await processor(prompt, [image]);
+        const generatedIds = await model.generate({ ...inputs, max_new_tokens: 45, do_sample: false });
+        const trimmed = generatedIds.slice(null, [inputs.input_ids.dims.at(-1), null]);
+        const decoded = processor.batch_decode(trimmed, { skip_special_tokens: true })[0].trim();
+
+        if (decoded.toUpperCase().includes("FOUND") && !decoded.toUpperCase().includes("NOT FOUND")) {
+          stopModes();
+          camLabel.textContent = `Located: ${targetDescription}`;
+          speak(`I found your ${targetDescription}. ${decoded.replace(/FOUND[:.,]?\s*/i, "")}`);
+        } else {
+          document.getElementById("reply").textContent = `Scanning for ${targetDescription}... not in view yet.`;
+        }
+      } catch {}
+      scanning = false;
+    }
+
+    findInterval = setInterval(scanOnce, 3500);
+    scanOnce();
+    return `Scanning the ${facingMode === "user" ? "front" : "back"} camera for your ${targetDescription}. Move your phone slowly around the room.`;
+  }
+
+  // === ON-DEVICE VISION + LANGUAGE AI (SmolVLM-256M-Instruct) ===
+  const MODEL_ID = "HuggingFaceTB/SmolVLM-256M-Instruct";
+  let processor = null;
+  let model = null;
+  let aiReady = false;
+  let isThinking = false;
+  const progressEl = document.getElementById("ai-progress");
+
+  async function initVisionAI() {
+    try {
+      const hasWebGPU = "gpu" in navigator && (await navigator.gpu.requestAdapter().catch(() => null));
+      const device = hasWebGPU ? "webgpu" : "wasm";
+      progressEl.textContent = `Loading Vision AI (${device.toUpperCase()})...`;
+
+      processor = await AutoProcessor.from_pretrained(MODEL_ID);
+      model = await AutoModelForVision2Seq.from_pretrained(MODEL_ID, {
+        device,
+        dtype: hasWebGPU ? "fp16" : "q4",
+        progress_callback: (info) => {
+          if (info.status === "progress" && typeof info.progress === "number") {
+            progressEl.textContent = `Downloading Vision AI: ${Math.round(info.progress)}%`;
+          }
+        }
+      });
+
+      aiReady = true;
+      progressEl.textContent = `Vision AI ready (${device.toUpperCase()})`;
+    } catch {
+      progressEl.textContent = "Vision AI failed to load — check connection/RAM";
+    }
+  }
+  initVisionAI();
 
   function speak(text) {
     document.getElementById("reply").textContent = text;
@@ -224,27 +493,95 @@
     }
   }
 
-  function generateReply(query) {
+  async function answerQuery(query) {
     const q = query.toLowerCase();
-    if (q.includes("time")) {
+
+    // Stop active tracking/scanning
+    if (q.includes("stop tracking") || q.includes("stop scanning") || q.includes("stop following") || q.includes("close camera")) {
+      stopModes();
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+      }
+      camCard.classList.remove("active");
+      return "Stopped camera tracking.";
+    }
+
+    // Instant live device tools
+    if (q.includes("what time") || q.includes("the time")) {
       return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
     }
-    if (q.includes("date") || q.includes("day")) {
+    if (q.includes("what date") || q.includes("what day")) {
       return `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}.`;
     }
-    if (q.includes("weather") || q.includes("temp")) {
+    if (q.includes("weather") || q.includes("temperature")) {
       const t = document.getElementById("temp").textContent;
       const d = document.getElementById("weather-desc").textContent;
       return `It is currently ${t} and ${d.toLowerCase()} where you are.`;
     }
-    if (q.includes("where am i") || q.includes("location")) {
+    if (q.includes("where am i") || q.includes("my location")) {
       return `You are at latitude ${lat.toFixed(4)}, longitude ${lon.toFixed(4)}.`;
     }
-    if (q.includes("hello") || q.includes("hey") || q.includes("hi")) {
-      return "Hello. I am online and tracking your location.";
+
+    const wantsFront = q.includes("front camera") || q.includes("selfie camera");
+    const facing = wantsFront ? "user" : "environment";
+
+    // Follow / Track command
+    if (q.includes("follow") || q.includes("track")) {
+      return await startTracking(query, facing);
     }
-    return `You said: ${query}.`;
+
+    // Find / Locate command
+    const findMatch = q.match(/(?:find|locate)\s+(?:my\s+|the\s+|a\s+|an\s+)?(.+)/i);
+    if (findMatch && findMatch[1]) {
+      return await startLocating(findMatch[1].replace(/[?.!]+$/, "").trim(), facing);
+    }
+
+    if (!aiReady || !model || !processor) {
+      return "My Vision AI brain is still downloading. Give it a moment and ask again.";
+    }
+
+    // Single-frame camera look
+    const wantsBack = q.includes("back camera") || q.includes("rear camera") || q.includes("what is this") || q.includes("in my hand");
+    const wantsCamera = wantsFront || wantsBack;
+
+    document.getElementById("status").textContent = wantsCamera ? "Looking..." : "Thinking...";
+    document.getElementById("reply").textContent = wantsCamera ? "Checking camera..." : "Thinking through that...";
+
+    try {
+      let messages;
+      let inputs;
+
+      if (wantsCamera) {
+        const image = await captureFrameImage(facing);
+        messages = [{ role: "user", content: [{ type: "image" }, { type: "text", text: query }] }];
+        const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
+        inputs = await processor(prompt, [image]);
+      } else {
+        messages = [
+          { role: "system", content: "You are Clo, a clear, accurate assistant. Answer concisely in 2 to 4 sentences." },
+          { role: "user", content: query }
+        ];
+        const prompt = processor.apply_chat_template(messages, { add_generation_prompt: true });
+        inputs = await processor(prompt);
+      }
+
+      const generatedIds = await model.generate({ ...inputs, max_new_tokens: 140, do_sample: false });
+      const trimmed = generatedIds.slice(null, [inputs.input_ids.dims.at(-1), null]);
+      const decoded = processor.batch_decode(trimmed, { skip_special_tokens: true })[0].trim();
+
+      document.getElementById("status").textContent = "Listening";
+      return decoded || "I couldn't form a clear answer for that.";
+    } catch {
+      document.getElementById("status").textContent = "Listening";
+      return "Sorry, I hit a camera or memory limit on that request. Try again with a shorter question.";
+    }
   }
+
+  // === ALWAYS-LISTENING + 2-SECOND SILENCE AUTO-REPLY ===
+  let started = false;
+  let silenceTimer = null;
+  let pendingText = "";
 
   async function startCloAudio() {
     if (started) return;
@@ -276,6 +613,7 @@
     rec.lang = "en-GB";
 
     rec.onresult = (event) => {
+      if (isThinking) return;
       let chunk = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         chunk += event.results[i][0].transcript;
@@ -284,13 +622,16 @@
       document.getElementById("transcript").textContent = pendingText;
 
       clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(() => {
-        if (pendingText) {
-          const answer = generateReply(pendingText);
-          speak(answer);
+      silenceTimer = setTimeout(async () => {
+        if (pendingText && !isThinking) {
+          isThinking = true;
+          const question = pendingText;
           pendingText = "";
+          const answer = await answerQuery(question);
+          speak(answer);
+          isThinking = false;
         }
-      }, 2000); // Reply after 2 seconds of silence
+      }, 2000);
     };
 
     rec.onend = () => {
@@ -300,7 +641,6 @@
     try { rec.start(); } catch {}
   }
 
-  // Try starting automatically, and also allow a single tap anywhere to wake audio in Safari
   startCloAudio();
   document.body.addEventListener("touchstart", startCloAudio, { once: true });
   document.body.addEventListener("click", startCloAudio, { once: true });
