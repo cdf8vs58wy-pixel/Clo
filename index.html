@@ -59,7 +59,17 @@
   }
   .loc-card { display: flex; flex-direction: column; gap: 4px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
-  .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.8; }
+  .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.85; }
+  .retry-btn {
+    margin-top: 8px;
+    align-self: flex-start;
+    background: rgba(56, 232, 255, 0.14);
+    color: var(--cyan);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
 </style>
 </head>
 <body>
@@ -73,7 +83,7 @@
     </div>
     <div class="weather-box">
       <div class="temp" id="temp">--°C</div>
-      <div class="sub" id="weather-desc">Locating...</div>
+      <div class="sub" id="weather-desc">Waiting...</div>
       <div class="sub" id="wind">Wind: --</div>
     </div>
   </div>
@@ -87,8 +97,9 @@
 
   <div class="card loc-card">
     <div class="brand">Live Position</div>
-    <div class="loc-title" id="place-name">Waiting for GPS fix...</div>
-    <div class="loc-meta" id="gps-meta">Acquiring coordinates...</div>
+    <div class="loc-title" id="place-name">Checking GPS...</div>
+    <div class="loc-meta" id="gps-meta">Requesting location permission...</div>
+    <button class="retry-btn" id="retry-loc" type="button">Refresh GPS</button>
   </div>
 
 </div>
@@ -109,22 +120,29 @@
   let placeLabel = "your current area";
   let lastGeoAt = 0;
   let lastWeatherAt = 0;
+  let watchId = null;
 
   async function resolvePlaceName(latitude, longitude) {
     const now = Date.now();
-    if (now - lastGeoAt < 25000) return;
+    if (now - lastGeoAt < 20000) return;
     lastGeoAt = now;
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16`;
-      const res = await fetch(url, { headers: { "Accept": "application/json" } });
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16&addressdetails=1`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Geocode HTTP " + res.status);
       const data = await res.json();
       const addr = data.address || {};
-      const area = addr.road || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "Dover";
+      const area = addr.road || addr.pedestrian || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "";
       const town = addr.town || addr.city || addr.county || "";
-      placeLabel = town && !area.includes(town) ? `${area}, ${town}` : area;
+      if (area && town && !area.toLowerCase().includes(town.toLowerCase())) {
+        placeLabel = `${area}, ${town}`;
+      } else {
+        placeLabel = area || town || data.name || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      }
       document.getElementById("place-name").textContent = placeLabel;
     } catch {
-      document.getElementById("place-name").textContent = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      placeLabel = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      document.getElementById("place-name").textContent = placeLabel;
     }
   }
 
@@ -135,6 +153,7 @@
     try {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`;
       const res = await fetch(url);
+      if (!res.ok) throw new Error("Weather HTTP " + res.status);
       const data = await res.json();
       const c = data.current;
       document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`;
@@ -148,27 +167,61 @@
       else if (code >= 80) desc = "Showers";
       document.getElementById("weather-desc").textContent = desc;
     } catch {
-      document.getElementById("weather-desc").textContent = "Weather offline";
+      document.getElementById("weather-desc").textContent = "Weather unavailable";
     }
   }
 
-  if (navigator.geolocation) {
-    navigator.geolocation.watchPosition(
-      (pos) => {
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-        const acc = Math.round(pos.coords.accuracy);
-        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${acc}m`;
-        resolvePlaceName(lat, lon);
-        loadWeather(lat, lon);
-      },
-      () => {
-        document.getElementById("place-name").textContent = "Location access off";
-        document.getElementById("gps-meta").textContent = "Enable Location & Precise Location in iPhone Settings";
-      },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
+  function onPositionSuccess(pos) {
+    lat = pos.coords.latitude;
+    lon = pos.coords.longitude;
+    const acc = Math.round(pos.coords.accuracy);
+    document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${acc}m`;
+    resolvePlaceName(lat, lon);
+    loadWeather(lat, lon);
+  }
+
+  function onPositionError(err) {
+    let reason = "Location error";
+    if (err.code === 1) reason = "Permission denied in Safari/iOS settings";
+    else if (err.code === 2) reason = "Position unavailable (check GPS/signal)";
+    else if (err.code === 3) reason = "GPS timed out — tap Refresh GPS";
+    document.getElementById("place-name").textContent = "Location not available";
+    document.getElementById("gps-meta").textContent = `${reason} (code ${err.code})`;
+  }
+
+  function startLocationTracking() {
+    if (!navigator.geolocation) {
+      document.getElementById("place-name").textContent = "Geolocation unsupported";
+      document.getElementById("gps-meta").textContent = "Browser does not support GPS";
+      return;
+    }
+    if (watchId !== null) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    document.getElementById("place-name").textContent = "Acquiring GPS...";
+    document.getElementById("gps-meta").textContent = "Requesting coordinates...";
+
+    navigator.geolocation.getCurrentPosition(
+      onPositionSuccess,
+      onPositionError,
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+    );
+
+    watchId = navigator.geolocation.watchPosition(
+      onPositionSuccess,
+      onPositionError,
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
     );
   }
+
+  document.getElementById("retry-loc").addEventListener("click", () => {
+    lastGeoAt = 0;
+    lastWeatherAt = 0;
+    startLocationTracking();
+  });
+  window.addEventListener("focus", startLocationTracking);
+  startLocationTracking();
 
   // === VOICE-REACTIVE ORB ===
   const canvas = document.getElementById("orb");
@@ -238,11 +291,11 @@
     if (q.includes("weather") || q.includes("temperature")) {
       const t = document.getElementById("temp").textContent;
       const d = document.getElementById("weather-desc").textContent;
-      if (t === "--°C") return "Weather data is still loading.";
+      if (t === "--°C") return "Weather data is not available yet.";
       return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}.`;
     }
     if (q.includes("where am i") || q.includes("my location")) {
-      if (lat === null) return "I am still waiting for a GPS fix.";
+      if (lat === null) return "I do not have a GPS location yet.";
       return `You are near ${placeLabel}, at ${lat.toFixed(4)}, ${lon.toFixed(4)}.`;
     }
 
@@ -260,7 +313,7 @@
       if (/divided by|over|\//i.test(q)) return b === 0 ? "You cannot divide by zero." : `${a} divided by ${b} is ${a / b}.`;
     }
 
-    return `Heard: ${query}. Local browser AI is disabled so Safari stays stable.`;
+    return `Heard: ${query}.`;
   }
 
   // === ALWAYS-LISTENING + WAKE WORD + 2-SECOND SILENCE AUTO-REPLY ===
