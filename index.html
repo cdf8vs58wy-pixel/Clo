@@ -8,7 +8,7 @@
   :root {
     --cyan: #38e8ff;
     --bg: #020817;
-    --panel: rgba(5, 16, 40, 0.88);
+    --panel: rgba(5, 16, 40, 0.9);
     --border: rgba(56, 232, 255, 0.25);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -42,21 +42,52 @@
   .sub { font-size: 0.8rem; opacity: 0.78; }
   .weather-box { text-align: right; }
   .temp { font-size: 1.5rem; font-weight: 600; color: var(--cyan); }
-  .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 10px 0 14px; }
-  canvas#orb { width: 100%; max-width: 340px; height: 190px; display: block; }
-  #status { font-size: 0.76rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; margin-top: -6px; text-align: center; }
-  #transcript { font-size: 0.84rem; opacity: 0.75; margin-top: 8px; text-align: center; min-height: 1.2em; padding: 0 8px; }
-  #reply {
-    font-size: 0.95rem;
-    line-height: 1.48;
-    color: #dcf9ff;
-    text-align: center;
-    margin-top: 6px;
-    padding: 0 8px;
-    min-height: 2.8em;
-    max-height: 180px;
-    overflow-y: auto;
+  .orb-wrap { display: flex; flex-direction: column; align-items: center; padding: 12px 0 14px; gap: 8px; }
+  .orb {
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    border: 2.5px solid var(--cyan);
+    box-shadow: 0 0 20px rgba(56, 232, 255, 0.35), inset 0 0 18px rgba(56, 232, 255, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    letter-spacing: 2px;
+    color: var(--cyan);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
+  .orb.speaking {
+    transform: scale(1.08);
+    box-shadow: 0 0 32px rgba(56, 232, 255, 0.85), inset 0 0 26px rgba(56, 232, 255, 0.5);
+  }
+  #status { font-size: 0.76rem; letter-spacing: 1.5px; color: var(--cyan); text-transform: uppercase; text-align: center; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 2px; }
+  .btn {
+    background: rgba(56, 232, 255, 0.16);
+    color: #e6faff;
+    border: 1px solid var(--cyan);
+    border-radius: 12px;
+    padding: 8px 14px;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .chat-log {
+    width: 100%;
+    max-height: 200px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(2, 8, 23, 0.65);
+    border: 1px solid rgba(56, 232, 255, 0.18);
+  }
+  .msg { font-size: 0.9rem; line-height: 1.4; padding: 8px 10px; border-radius: 10px; }
+  .msg.user { background: rgba(255, 255, 255, 0.08); align-self: flex-end; color: #fff; max-width: 90%; }
+  .msg.clo { background: rgba(56, 232, 255, 0.14); border: 1px solid rgba(56, 232, 255, 0.3); align-self: flex-start; color: #dcf9ff; max-width: 92%; }
   .loc-card { display: flex; flex-direction: column; gap: 6px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
   .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.85; }
@@ -74,7 +105,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: none;
+    display: block;
     filter: invert(90%) hue-rotate(180deg) brightness(90%) contrast(95%);
   }
   .map-dot {
@@ -86,18 +117,8 @@
     border: 2px solid #fff;
     box-shadow: 0 0 12px var(--cyan);
     transform: translate(-50%, -50%);
-    display: none;
+    display: block;
     pointer-events: none;
-  }
-  .retry-btn {
-    margin-top: 4px;
-    align-self: flex-start;
-    background: rgba(56, 232, 255, 0.14);
-    color: var(--cyan);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 6px 12px;
-    font-size: 0.78rem;
   }
 </style>
 </head>
@@ -118,13 +139,42 @@
   </div>
 
   <div class="card orb-wrap">
-    <canvas id="orb" width="340" height="190"></canvas>
-    <div id="status">Tap screen once to start</div>
-    <div id="transcript"></div>
-    <div id="reply">Say "Clo" followed by your question.</div>
+    <div class="orb" id="orb">C.L.O.</div>
+    <div id="status">Tap a button below to start</div>
+    <div class="btn-row">
+      <button class="btn" id="start-btn" type="button">Start Listening</button>
+      <button class="btn" id="test-btn" type="button">Test Clo Voice</button>
+    </div>
+    <div class="chat-log" id="chat-log">
+      <div class="msg clo"><strong>Clo:</strong> Ready when you are. Tap "Start Listening" and say "Clo" followed by your question—I will both speak and write my reply here.</div>
+    </div>
   </div>
 
   <div class="card loc-card">
     <div class="brand">Live Position</div>
-    <div class="loc-title" id="place-name">Checking GPS...</div>
-    <div class="loc-meta" id="gps-meta">Requesting
+    <div class="loc-title" id="place-name">Dover</div>
+    <div class="loc-meta" id="gps-meta">51.1279, 1.3134 • Waiting for live GPS...</div>
+    <div class="mini-map-wrap">
+      <img id="mini-map-img" alt="Low-detail area map" />
+      <div class="map-dot" id="map-dot"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // === CLOCK ===
+  function updateClock() {
+    const now = new Date();
+    document.getElementById("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("date").textContent = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // === CHAT LOG + SPEECH (ALWAYS WRITES + SPEAKS) ===
+  const chatLog = document.getElementById("chat-log");
+  const orb = document.getElementById("orb");
+
+  function addMessage(sender, text) {
+    const div = document.createElement("div");
