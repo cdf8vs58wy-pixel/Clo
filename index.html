@@ -147,7 +147,7 @@
     border: 1px solid rgba(56, 232, 255, 0.35);
     background: rgba(2, 8, 23, 0.7);
   }
-  /* === LIVE REAR-CAMERA TRACKER === */
+  /* === LIVE REAR-CAMERA SCANNER === */
   .tracker-wrap {
     display: none;
     width: 100%;
@@ -376,7 +376,7 @@
     <div class="reply-box" id="reply-box"></div>
     <input type="file" id="cam-input" accept="image/*" capture="environment" style="display:none;" />
     <form class="prompt-row" id="prompt-form">
-      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo or say 'find the red bag'..." autocomplete="off" />
+      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo or say 'find the red flowers'..." autocomplete="off" />
       <button class="prompt-btn cam-btn" id="cam-btn" type="button">Cam</button>
       <button class="prompt-btn" id="mic-btn" type="button">Mic</button>
       <button class="prompt-btn" type="submit">Ask</button>
@@ -511,7 +511,7 @@
       workPreview.style.display = "none";
       locCard.style.display = "flex";
       weatherBox.style.display = "block";
-      promptInput.placeholder = "Ask Clo or say 'find the red bag'...";
+      promptInput.placeholder = "Ask Clo or say 'find the red flowers'...";
       document.getElementById("orb").textContent = "CLO";
     }
   });
@@ -581,7 +581,7 @@
     replyBox.style.display = "block";
   }
 
-  // === CONTINUOUS LIVE REAR-CAMERA TRACKER WITH SMOOTH PATH TRAIL ===
+  // === TIGHT LIVE REAR-CAMERA SCANNER (NO BLUE LINE) ===
   const trackerWrap = document.getElementById("tracker-wrap");
   const trackerVideo = document.getElementById("tracker-video");
   const trackerCanvas = document.getElementById("tracker-canvas");
@@ -595,24 +595,22 @@
   let trackerStream = null;
   let trackerRaf = null;
   let targetColorName = null;
-  let targetLabel = "object";
+  let targetLabel = "target";
   let trackMode = "track";
-  let pathPoints = [];
-  let smoothedPos = null;
   let smoothedBox = null;
   let prevGray = null;
   let lastSpeakAt = 0;
 
   function matchesColor(r, g, b, color) {
-    if (color === "red") return r > 125 && r > g * 1.35 && r > b * 1.35;
-    if (color === "orange") return r > 145 && g > 65 && g < 195 && b < 115 && r > g * 1.1;
-    if (color === "yellow") return r > 150 && g > 140 && b < 120;
-    if (color === "green") return g > 100 && g > r * 1.2 && g > b * 1.2;
-    if (color === "blue") return b > 110 && b > r * 1.25 && b > g * 1.1;
-    if (color === "purple") return r > 80 && b > 100 && g < r * 0.9 && g < b * 0.9;
-    if (color === "pink") return r > 150 && b > 95 && g < r * 0.85;
-    if (color === "white") return r > 200 && g > 200 && b > 200;
-    if (color === "black") return r < 55 && g < 55 && b < 55;
+    if (color === "red") return r > 145 && r > g * 1.5 && r > b * 1.5;
+    if (color === "orange") return r > 155 && g > 70 && g < 185 && b < 105 && r > g * 1.15;
+    if (color === "yellow") return r > 160 && g > 150 && b < 110;
+    if (color === "green") return g > 110 && g > r * 1.3 && g > b * 1.3;
+    if (color === "blue") return b > 120 && b > r * 1.35 && b > g * 1.15;
+    if (color === "purple") return r > 85 && b > 105 && g < r * 0.85 && g < b * 0.85;
+    if (color === "pink") return r > 160 && b > 100 && g < r * 0.82;
+    if (color === "white") return r > 210 && g > 210 && b > 210;
+    if (color === "black") return r < 45 && g < 45 && b < 45;
     return false;
   }
 
@@ -625,8 +623,6 @@
     }
     trackerVideo.srcObject = null;
     trackerWrap.classList.remove("active");
-    pathPoints = [];
-    smoothedPos = null;
     smoothedBox = null;
     prevGray = null;
   }
@@ -646,26 +642,20 @@
       sampleCtx.drawImage(trackerVideo, 0, 0, sw, sh);
       const frame = sampleCtx.getImageData(0, 0, sw, sh).data;
 
-      let sumX = 0, sumY = 0, count = 0;
-      let minX = sw, minY = sh, maxX = 0, maxY = 0;
+      const ptsX = [];
+      const ptsY = [];
 
       if (targetColorName) {
         for (let y = 0; y < sh; y += 2) {
           for (let x = 0; x < sw; x += 2) {
             const i = (y * sw + x) * 4;
             if (matchesColor(frame[i], frame[i + 1], frame[i + 2], targetColorName)) {
-              sumX += x;
-              sumY += y;
-              count++;
-              if (x < minX) minX = x;
-              if (y < minY) minY = y;
-              if (x > maxX) maxX = x;
-              if (y > maxY) maxY = y;
+              ptsX.push(x);
+              ptsY.push(y);
             }
           }
         }
       } else {
-        // Motion fallback when no specific colour was named (e.g. "locate the dog")
         const currGray = new Uint8Array(sw * sh);
         for (let p = 0, i = 0; p < sw * sh; p++, i += 4) {
           currGray[p] = (frame[i] * 0.3 + frame[i + 1] * 0.59 + frame[i + 2] * 0.11) | 0;
@@ -674,14 +664,9 @@
           for (let y = 2; y < sh - 2; y += 2) {
             for (let x = 2; x < sw - 2; x += 2) {
               const p = y * sw + x;
-              if (Math.abs(currGray[p] - prevGray[p]) > 26) {
-                sumX += x;
-                sumY += y;
-                count++;
-                if (x < minX) minX = x;
-                if (y < minY) minY = y;
-                if (x > maxX) maxX = x;
-                if (y > maxY) maxY = y;
+              if (Math.abs(currGray[p] - prevGray[p]) > 30) {
+                ptsX.push(x);
+                ptsY.push(y);
               }
             }
           }
@@ -699,74 +684,55 @@
       const ctx = trackerCanvas.getContext("2d");
       ctx.clearRect(0, 0, cw, ch);
 
-      const minHits = targetColorName ? 18 : 22;
-      if (count > minHits) {
-        const rawX = (sumX / count / sw) * cw;
-        const rawY = (sumY / count / sh) * ch;
-        const rawBx = (minX / sw) * cw;
-        const rawBy = (minY / sh) * ch;
-        const rawBw = Math.max(24, ((maxX - minX) / sw) * cw);
-        const rawBh = Math.max(24, ((maxY - minY) / sh) * ch);
+      const minHits = targetColorName ? 22 : 28;
+      if (ptsX.length >= minHits) {
+        // Use inner 15%..85% bounds so stray pixels don't make a huge box
+        const sortedX = [...ptsX].sort((a, b) => a - b);
+        const sortedY = [...ptsY].sort((a, b) => a - b);
+        const lo = Math.floor(sortedX.length * 0.15);
+        const hi = Math.max(lo + 1, Math.ceil(sortedX.length * 0.85) - 1);
 
-        if (!smoothedPos) {
-          smoothedPos = { x: rawX, y: rawY };
+        const coreMinX = sortedX[lo];
+        const coreMaxX = sortedX[hi];
+        const coreMinY = sortedY[lo];
+        const coreMaxY = sortedY[hi];
+
+        const rawBx = (coreMinX / sw) * cw;
+        const rawBy = (coreMinY / sh) * ch;
+        const rawBw = Math.max(18, Math.min(cw * 0.45, ((coreMaxX - coreMinX) / sw) * cw));
+        const rawBh = Math.max(18, Math.min(ch * 0.45, ((coreMaxY - coreMinY) / sh) * ch));
+
+        if (!smoothedBox) {
           smoothedBox = { x: rawBx, y: rawBy, w: rawBw, h: rawBh };
         } else {
-          smoothedPos.x += (rawX - smoothedPos.x) * 0.35;
-          smoothedPos.y += (rawY - smoothedPos.y) * 0.35;
-          smoothedBox.x += (rawBx - smoothedBox.x) * 0.3;
-          smoothedBox.y += (rawBy - smoothedBox.y) * 0.3;
+          smoothedBox.x += (rawBx - smoothedBox.x) * 0.35;
+          smoothedBox.y += (rawBy - smoothedBox.y) * 0.35;
           smoothedBox.w += (rawBw - smoothedBox.w) * 0.3;
           smoothedBox.h += (rawBh - smoothedBox.h) * 0.3;
         }
 
-        const lastPt = pathPoints[pathPoints.length - 1];
-        if (!lastPt || Math.hypot(smoothedPos.x - lastPt.x, smoothedPos.y - lastPt.y) > 4) {
-          pathPoints.push({ x: smoothedPos.x, y: smoothedPos.y });
-          if (pathPoints.length > 120) pathPoints.shift();
-        }
-
-        if (pathPoints.length > 1) {
-          ctx.beginPath();
-          ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
-          for (let p = 1; p < pathPoints.length; p++) {
-            ctx.lineTo(pathPoints[p].x, pathPoints[p].y);
-          }
-          ctx.strokeStyle = "#38e8ff";
-          ctx.lineWidth = 3.5;
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-          ctx.shadowColor = "#38e8ff";
-          ctx.shadowBlur = 10;
-          ctx.stroke();
-        }
-
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = "#38e8ff";
         ctx.lineWidth = 2;
-        ctx.shadowBlur = 0;
         ctx.strokeRect(smoothedBox.x, smoothedBox.y, smoothedBox.w, smoothedBox.h);
 
-        ctx.beginPath();
-        ctx.arc(smoothedPos.x, smoothedPos.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = "#38e8ff";
-        ctx.fill();
-
-        const normX = smoothedPos.x / cw;
-        const normY = smoothedPos.y / ch;
+        const centerX = smoothedBox.x + smoothedBox.w / 2;
+        const centerY = smoothedBox.y + smoothedBox.h / 2;
+        const normX = centerX / cw;
+        const normY = centerY / ch;
         const horiz = normX < 0.35 ? "left" : normX > 0.65 ? "right" : "center";
         const vert = normY < 0.35 ? "top" : normY > 0.65 ? "bottom" : "middle";
         const posText = `${vert} ${horiz}`;
         const desc = targetColorName ? `${targetColorName} ${targetLabel}` : targetLabel;
-        trackerStatus.textContent = `${trackMode === "locate" ? "Located" : "Locked on"} ${desc}: ${posText}`;
+        trackerStatus.textContent = `${trackMode === "locate" ? "Found" : "Scanning"} ${desc}: ${posText}`;
 
         const now = Date.now();
         if (trackMode === "locate" && now - lastSpeakAt > 5000) {
           lastSpeakAt = now;
-          speakText(`Found the ${desc} on the ${posText}.`);
+          speakText(`${desc} on the ${posText}.`);
         }
       } else {
         const desc = targetColorName ? `${targetColorName} ${targetLabel}` : targetLabel;
-        trackerStatus.textContent = `Pan camera to scan for ${desc}...`;
+        trackerStatus.textContent = `Looking for ${desc}...`;
       }
     }
 
@@ -776,15 +742,13 @@
   async function startColorTracker(color, label, mode) {
     stopTracker();
     targetColorName = color || null;
-    targetLabel = label || "object";
+    targetLabel = label || "target";
     trackMode = mode;
-    pathPoints = [];
-    smoothedPos = null;
     smoothedBox = null;
     prevGray = null;
     trackerWrap.classList.add("active");
     const desc = targetColorName ? `${targetColorName} ${targetLabel}` : targetLabel;
-    trackerStatus.textContent = `Starting live rear camera for ${desc}...`;
+    trackerStatus.textContent = `Opening rear camera for ${desc}...`;
 
     try {
       trackerStream = await navigator.mediaDevices.getUserMedia({
@@ -919,14 +883,12 @@
       const color = trackMatch[2] ? trackMatch[2].toLowerCase() : null;
       const obj = (trackMatch[3] && !["the", "a", "an", "my"].includes(trackMatch[3].toLowerCase()))
         ? trackMatch[3].toLowerCase()
-        : "object";
+        : "target";
       const mode = (verb === "locate" || verb === "find") ? "locate" : "track";
       startColorTracker(color, obj, mode);
       const desc = color ? `${color} ${obj}` : obj;
       return {
-        explanation: mode === "locate"
-          ? `Opening live rear camera to locate the ${desc}${s}.`
-          : `Opening live rear camera to track the ${desc} with a path trail${s}.`,
+        explanation: `Opening rear camera for ${desc}${s}. Note: colour detection cannot tell different ${color || ""} items apart.`,
         answer: ""
       };
     }
@@ -1042,7 +1004,7 @@
     }
 
     return {
-      explanation: `I heard "${cleaned}"${s}. In CLO-Basics you can say "find the red bag" or "track the orange bottle" to open your live rear camera, or ask about science, maths, weather, time, or location.`,
+      explanation: `I heard "${cleaned}"${s}. In CLO-Basics you can say "find the red flowers" or "track orange" to open your rear camera, or ask about science, maths, weather, time, or location.`,
       answer: ""
     };
   }
