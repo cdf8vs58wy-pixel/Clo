@@ -84,14 +84,10 @@
     border-radius: 50%;
     background: var(--cyan);
     box-shadow: 0 0 10px var(--cyan);
-    animation: bob 1s infinite ease-in-out;
+    animation: bob 0.9s infinite ease-in-out;
   }
-  .thinking-dots span:nth-child(2) {
-    animation-delay: 0.18s;
-  }
-  .thinking-dots span:nth-child(3) {
-    animation-delay: 0.36s;
-  }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.16s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.32s; }
   @keyframes bob {
     0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
     40% { transform: translateY(-9px); opacity: 1; }
@@ -100,13 +96,36 @@
   .reply-box {
     display: none;
     width: 100%;
-    padding: 10px 12px;
+    padding: 12px 14px;
     border-radius: 12px;
     background: rgba(56, 232, 255, 0.14);
     border: 1px solid rgba(56, 232, 255, 0.35);
     color: #dcf9ff;
-    font-size: 0.92rem;
+    font-size: 0.94rem;
     line-height: 1.45;
+  }
+  .prompt-row {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+  .prompt-input {
+    flex: 1;
+    background: rgba(2, 8, 23, 0.8);
+    border: 1px solid rgba(56, 232, 255, 0.3);
+    border-radius: 10px;
+    padding: 9px 11px;
+    color: #fff;
+    font-size: 0.88rem;
+  }
+  .prompt-btn {
+    background: rgba(56, 232, 255, 0.18);
+    border: 1px solid var(--cyan);
+    border-radius: 10px;
+    padding: 9px 13px;
+    color: var(--cyan);
+    font-size: 0.84rem;
+    font-weight: 600;
   }
   .loc-card { display: flex; flex-direction: column; gap: 6px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
@@ -164,6 +183,10 @@
       <span></span><span></span><span></span>
     </div>
     <div class="reply-box" id="reply-box"></div>
+    <form class="prompt-row" id="prompt-form">
+      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo anything..." autocomplete="off" />
+      <button class="prompt-btn" type="submit">Ask</button>
+    </form>
   </div>
 
   <div class="card loc-card">
@@ -188,12 +211,12 @@
   updateClock();
   setInterval(updateClock, 1000);
 
-  // === THINKING DOTS + REPLY BOX ===
+  // === DOTS + WRITTEN & SPOKEN REPLY ===
   const orb = document.getElementById("orb");
   const dots = document.getElementById("thinking-dots");
   const replyBox = document.getElementById("reply-box");
-  let hideTimer = null;
   let thinkTimer = null;
+  let hideTimer = null;
 
   function showThinking() {
     clearTimeout(hideTimer);
@@ -203,12 +226,6 @@
 
   function hideThinking() {
     dots.classList.remove("active");
-  }
-
-  function hideReplyBox() {
-    clearTimeout(hideTimer);
-    replyBox.style.display = "none";
-    replyBox.textContent = "";
   }
 
   function showReplyAndSpeak(text) {
@@ -224,21 +241,21 @@
         utter.lang = "en-GB";
         utter.rate = 1.02;
         utter.onend = () => {
-          hideTimer = setTimeout(hideReplyBox, 2800);
+          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 4500);
         };
         utter.onerror = () => {
-          hideTimer = setTimeout(hideReplyBox, 2800);
+          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 4500);
         };
         window.speechSynthesis.speak(utter);
       } catch {
-        hideTimer = setTimeout(hideReplyBox, 3800);
+        hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
       }
     } else {
-      hideTimer = setTimeout(hideReplyBox, 3800);
+      hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
     }
   }
 
-  // === SOUND-REACTIVE CIRCLE (STILL WHEN QUIET, MOVES ON ANY SOUND) ===
+  // === SOUND-REACTIVE CIRCLE ===
   let audioCtx = null;
   let analyser = null;
   let dataArray = null;
@@ -247,7 +264,6 @@
   function animateCircle() {
     let scale = 1;
     let glow = 20;
-
     if (analyser && dataArray) {
       analyser.getByteFrequencyData(dataArray);
       const avg = dataArray.reduce((sum, v) => sum + v, 0) / dataArray.length;
@@ -257,7 +273,6 @@
         glow = 20 + boost * 65;
       }
     }
-
     orb.style.transform = `scale(${scale.toFixed(3)})`;
     orb.style.boxShadow = `0 0 ${Math.round(glow)}px rgba(56, 232, 255, 0.55), inset 0 0 18px rgba(56, 232, 255, 0.28)`;
     requestAnimationFrame(animateCircle);
@@ -362,7 +377,7 @@
     );
   }
 
-  // === CONVERSATIONAL REPLIES WITH "CLO" WAKE WORD & OCCASIONAL "SIR" ===
+  // === ANSWERS ===
   let replyCount = 0;
   function maybeSir() {
     replyCount++;
@@ -370,28 +385,29 @@
   }
 
   function answerQuery(query) {
-    const q = query.toLowerCase();
+    const cleaned = query.replace(/^(?:clo|cloe|chloe|cleo|klo)[\s,.:;-]+/i, "").trim();
+    const q = cleaned.toLowerCase();
     const s = maybeSir();
 
     if (/\b(hello|hi|hey|good morning|good afternoon|good evening)\b/.test(q)) {
-      return `Hello${s}. All systems are up—what are we looking into?`;
+      return `Hello${s}. What can I help you check right now?`;
     }
     if (q.includes("how are you") || q.includes("you okay")) {
-      return `Running smoothly${s}. What's on your mind?`;
+      return `Systems are online${s}. What are we looking into?`;
     }
-    if (q.includes("what time") || q.includes("the time")) {
-      return `It's ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`;
+    if (q.includes("what time") || q.includes("the time") || q === "time") {
+      return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`;
     }
-    if (q.includes("what date") || q.includes("what day")) {
+    if (q.includes("what date") || q.includes("what day") || q === "date") {
       return `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}${s}.`;
     }
     if (q.includes("weather") || q.includes("temperature")) {
       const t = document.getElementById("temp").textContent;
       const d = document.getElementById("weather-desc").textContent;
-      return `It's currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}. Heading out?`;
+      return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}.`;
     }
-    if (q.includes("where am i") || q.includes("my location")) {
-      return `You're near ${placeLabel}${s}.`;
+    if (q.includes("where am i") || q.includes("my location") || q.includes("location")) {
+      return `You are near ${placeLabel}${s}.`;
     }
     const math = q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|multiplied by|\*|x|divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
     if (math) {
@@ -399,77 +415,55 @@
       if (/plus|\+/i.test(op)) return `${a} plus ${b} is ${a + b}${s}.`;
       if (/minus|-/i.test(op)) return `${a} minus ${b} is ${a - b}${s}.`;
       if (/times|multiplied by|\*|\bx\b/i.test(op)) return `${a} times ${b} is ${a * b}${s}.`;
-      if (/divided by|over|\//i.test(op)) return b === 0 ? `Can't divide by zero${s}.` : `${a} divided by ${b} is ${a / b}${s}.`;
+      if (/divided by|over|\//i.test(op)) return b === 0 ? `You cannot divide by zero${s}.` : `${a} divided by ${b} is ${a / b}${s}.`;
     }
-    return `Got it—"${query}"${s}. Want to follow up on that or check something else?`;
+    return `Got it—"${cleaned}"${s}. Ask about the time, weather, location, or quick maths anytime.`;
   }
 
-  // === HANDS-FREE WAKE-WORD RECOGNITION ("CLO") ===
+  function askClo(question) {
+    const trimmed = question.trim();
+    if (!trimmed) return;
+    showThinking();
+    clearTimeout(thinkTimer);
+    thinkTimer = setTimeout(() => {
+      showReplyAndSpeak(answerQuery(trimmed));
+    }, 900);
+  }
+
+  document.getElementById("prompt-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("prompt-input");
+    const q = input.value;
+    input.value = "";
+    askClo(q);
+  });
+
+  // === OPTIONAL SPEECH RECOGNITION WHEN SUPPORTED ===
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
   let isRecognizing = false;
   let restartTimer = null;
-  let silenceTimer = null;
-  let lastHeard = "";
-
-  function processPhrase(phrase) {
-    const match = phrase.trim().match(/\b(?:clo|cloe|chloe|cleo|klo)[\s,.:;-]+(.+)$/i);
-    if (!match) return;
-    const cmd = match[1].trim();
-    if (!cmd) return;
-
-    showThinking();
-    clearTimeout(thinkTimer);
-    thinkTimer = setTimeout(() => {
-      showReplyAndSpeak(answerQuery(cmd));
-    }, 650);
-  }
 
   function setupSpeech() {
     if (!SpeechRecognition || rec) return;
     rec = new SpeechRecognition();
     rec.continuous = true;
-    rec.interimResults = true;
+    rec.interimResults = false;
     rec.lang = "en-GB";
 
-    rec.onstart = () => {
-      isRecognizing = true;
-    };
-
+    rec.onstart = () => { isRecognizing = true; };
     rec.onresult = (event) => {
-      let chunk = "";
-      let isFinal = false;
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        chunk += event.results[i][0].transcript;
-        if (event.results[i].isFinal) isFinal = true;
-      }
-      lastHeard = chunk.trim();
-      if (!lastHeard) return;
-
-      if (/\b(?:clo|cloe|chloe|cleo|klo)\b/i.test(lastHeard)) {
-        showThinking();
-      }
-
-      clearTimeout(silenceTimer);
-      if (isFinal) {
-        const spoken = lastHeard;
-        lastHeard = "";
-        processPhrase(spoken);
-      } else {
-        silenceTimer = setTimeout(() => {
-          if (!lastHeard) return;
-          const spoken = lastHeard;
-          lastHeard = "";
-          processPhrase(spoken);
-        }, 1200);
+        if (event.results[i].isFinal) {
+          const spoken = event.results[i][0].transcript.trim();
+          const match = spoken.match(/\b(?:clo|cloe|chloe|cleo|klo)[\s,.:;-]+(.+)$/i);
+          if (match && match[1].trim()) {
+            askClo(match[1].trim());
+          }
+        }
       }
     };
-
-    rec.onerror = () => {
-      isRecognizing = false;
-      hideThinking();
-    };
-
+    rec.onerror = () => { isRecognizing = false; };
     rec.onend = () => {
       isRecognizing = false;
       clearTimeout(restartTimer);
@@ -477,11 +471,11 @@
         if (!isRecognizing) {
           try { rec.start(); } catch {}
         }
-      }, 350);
+      }, 500);
     };
   }
 
-  function startHandsFree() {
+  function unlockAudioAndSpeech() {
     initSoundMeter();
     setupSpeech();
     if (rec && !isRecognizing) {
@@ -492,9 +486,8 @@
     }
   }
 
-  startHandsFree();
-  document.addEventListener("touchstart", startHandsFree, { passive: true });
-  document.addEventListener("click", startHandsFree);
+  document.addEventListener("touchstart", unlockAudioAndSpeech, { passive: true });
+  document.addEventListener("click", unlockAudioAndSpeech);
 </script>
 </body>
 </html>
