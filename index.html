@@ -36,8 +36,21 @@
     border-radius: 18px;
     padding: 14px 16px;
   }
-  .top-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .brand-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
   .brand { font-size: 0.72rem; letter-spacing: 2px; color: var(--cyan); text-transform: uppercase; }
+  .mode-select {
+    background: rgba(56, 232, 255, 0.14);
+    border: 1px solid rgba(56, 232, 255, 0.4);
+    color: #fff;
+    border-radius: 8px;
+    padding: 3px 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    outline: none;
+  }
+  .mode-select option { background: #071936; color: #fff; }
   .clock { font-size: 1.8rem; font-weight: 700; color: #fff; line-height: 1.1; }
   .sub { font-size: 0.8rem; opacity: 0.78; }
   .weather-box { text-align: right; }
@@ -63,11 +76,12 @@
     font-weight: 700;
     letter-spacing: 2.5px;
     color: var(--cyan);
-    transform: scale(1);
-    transition: transform 0.08s linear, box-shadow 0.12s ease;
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
   }
-
-  /* === 3 BOBBING THINKING DOTS === */
+  .orb.listening {
+    transform: scale(1.08);
+    box-shadow: 0 0 34px rgba(56, 232, 255, 0.85), inset 0 0 24px rgba(56, 232, 255, 0.45);
+  }
   .thinking-dots {
     display: none;
     align-items: center;
@@ -75,9 +89,7 @@
     gap: 8px;
     padding: 6px 0;
   }
-  .thinking-dots.active {
-    display: flex;
-  }
+  .thinking-dots.active { display: flex; }
   .thinking-dots span {
     width: 9px;
     height: 9px;
@@ -92,7 +104,6 @@
     0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
     40% { transform: translateY(-9px); opacity: 1; }
   }
-
   .reply-box {
     display: none;
     width: 100%;
@@ -104,17 +115,87 @@
     font-size: 0.94rem;
     line-height: 1.45;
   }
+  .reveal-btn {
+    margin-top: 10px;
+    width: 100%;
+    background: rgba(56, 232, 255, 0.16);
+    border: 1px solid var(--cyan);
+    border-radius: 8px;
+    padding: 7px 10px;
+    color: var(--cyan);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .reveal-answer {
+    display: none;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(2, 8, 23, 0.65);
+    border: 1px solid rgba(56, 232, 255, 0.3);
+    color: #fff;
+    font-weight: 600;
+  }
+  .work-preview {
+    display: none;
+    width: 100%;
+    max-height: 180px;
+    object-fit: contain;
+    border-radius: 12px;
+    border: 1px solid rgba(56, 232, 255, 0.35);
+    background: rgba(2, 8, 23, 0.7);
+  }
+  /* === LIVE REAR-CAMERA OBJECT TRACKER === */
+  .tracker-wrap {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .tracker-wrap.active { display: flex; }
+  .tracker-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(56, 232, 255, 0.45);
+    background: #000;
+  }
+  #tracker-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  #tracker-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .tracker-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--cyan);
+  }
   .prompt-row {
     width: 100%;
     display: flex;
-    gap: 8px;
+    gap: 6px;
   }
   .prompt-input {
     flex: 1;
+    min-width: 0;
     background: rgba(2, 8, 23, 0.8);
     border: 1px solid rgba(56, 232, 255, 0.3);
     border-radius: 10px;
-    padding: 9px 11px;
+    padding: 9px 10px;
     color: #fff;
     font-size: 0.88rem;
   }
@@ -122,11 +203,17 @@
     background: rgba(56, 232, 255, 0.18);
     border: 1px solid var(--cyan);
     border-radius: 10px;
-    padding: 9px 13px;
+    padding: 9px 10px;
     color: var(--cyan);
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     font-weight: 600;
+    white-space: nowrap;
   }
+  .prompt-btn.listening {
+    background: rgba(56, 232, 255, 0.38);
+    color: #fff;
+  }
+  .cam-btn { display: none; }
   .loc-card { display: flex; flex-direction: column; gap: 6px; }
   .loc-title { font-size: 0.95rem; font-weight: 600; color: #fff; }
   .loc-meta { font-size: 0.74rem; color: var(--cyan); opacity: 0.85; }
@@ -166,11 +253,17 @@
 
   <div class="card top-row">
     <div>
-      <div class="brand">CLO System</div>
+      <div class="brand-row">
+        <div class="brand">CLO System</div>
+        <select class="mode-select" id="mode-select" aria-label="CLO Mode">
+          <option value="basics">CLO-Basics</option>
+          <option value="work">CLO-Work</option>
+        </select>
+      </div>
       <div class="clock" id="clock">--:--</div>
       <div class="sub" id="date">---</div>
     </div>
-    <div class="weather-box">
+    <div class="weather-box" id="weather-box">
       <div class="temp" id="temp">--°C</div>
       <div class="sub" id="weather-desc">Loading...</div>
       <div class="sub" id="wind">Wind: --</div>
@@ -182,14 +275,30 @@
     <div class="thinking-dots" id="thinking-dots">
       <span></span><span></span><span></span>
     </div>
+
+    <div class="tracker-wrap" id="tracker-wrap">
+      <div class="tracker-stage">
+        <video id="tracker-video" playsinline autoplay muted></video>
+        <canvas id="tracker-canvas"></canvas>
+      </div>
+      <div class="tracker-bar">
+        <span id="tracker-status">Ready</span>
+        <button class="prompt-btn" id="close-cam-btn" type="button">Close Cam</button>
+      </div>
+    </div>
+
+    <img id="work-preview" class="work-preview" alt="Uploaded homework preview" />
     <div class="reply-box" id="reply-box"></div>
+    <input type="file" id="cam-input" accept="image/*" capture="environment" style="display:none;" />
     <form class="prompt-row" id="prompt-form">
-      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo anything..." autocomplete="off" />
+      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo or say 'track the red car'..." autocomplete="off" />
+      <button class="prompt-btn cam-btn" id="cam-btn" type="button">Cam</button>
+      <button class="prompt-btn" id="mic-btn" type="button">Mic</button>
       <button class="prompt-btn" type="submit">Ask</button>
     </form>
   </div>
 
-  <div class="card loc-card">
+  <div class="card loc-card" id="loc-card">
     <div class="brand">Live Position</div>
     <div class="loc-title" id="place-name">Dover</div>
     <div class="loc-meta" id="gps-meta">51.1279, 1.3134 • Updating GPS...</div>
@@ -202,7 +311,47 @@
 </div>
 
 <script>
-  // === CLOCK ===
+  const modeSelect = document.getElementById("mode-select");
+  const camBtn = document.getElementById("cam-btn");
+  const camInput = document.getElementById("cam-input");
+  const workPreview = document.getElementById("work-preview");
+  const promptInput = document.getElementById("prompt-input");
+  const locCard = document.getElementById("loc-card");
+  const weatherBox = document.getElementById("weather-box");
+  let currentMode = "basics";
+
+  modeSelect.addEventListener("change", () => {
+    currentMode = modeSelect.value;
+    if (currentMode === "work") {
+      camBtn.style.display = "inline-block";
+      locCard.style.display = "none";
+      weatherBox.style.display = "none";
+      stopTracker();
+      promptInput.placeholder = "Ask homework question...";
+      document.getElementById("orb").textContent = "WORK";
+    } else {
+      camBtn.style.display = "none";
+      workPreview.style.display = "none";
+      locCard.style.display = "flex";
+      weatherBox.style.display = "block";
+      promptInput.placeholder = "Ask Clo or say 'track the red car'...";
+      document.getElementById("orb").textContent = "CLO";
+    }
+  });
+
+  camBtn.addEventListener("click", () => camInput.click());
+
+  camInput.addEventListener("change", () => {
+    const file = camInput.files && camInput.files[0];
+    if (!file) return;
+    workPreview.src = URL.createObjectURL(file);
+    workPreview.style.display = "block";
+    showReply({
+      explanation: "Photo attached. Type or tap Mic to ask about this question.",
+      answer: ""
+    });
+  });
+
   function updateClock() {
     const now = new Date();
     document.getElementById("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -211,13 +360,12 @@
   updateClock();
   setInterval(updateClock, 1000);
 
-  // === DOTS + WRITTEN & SPOKEN REPLY ===
   const orb = document.getElementById("orb");
   const dots = document.getElementById("thinking-dots");
   const replyBox = document.getElementById("reply-box");
+  const micBtn = document.getElementById("mic-btn");
   let thinkTimer = null;
   let hideTimer = null;
-  let speechUnlocked = false;
   let selectedVoice = null;
 
   function loadBestVoice() {
@@ -229,110 +377,229 @@
       voices.find((v) => /^en/i.test(v.lang)) ||
       voices[0];
   }
-
   if ("speechSynthesis" in window) {
     loadBestVoice();
     window.speechSynthesis.onvoiceschanged = loadBestVoice;
   }
 
-  function unlockSpeechSynthesis() {
-    if (!("speechSynthesis" in window)) return;
+  function speakText(text) {
+    if (!("speechSynthesis" in window) || !text) return;
     loadBestVoice();
     try {
       window.speechSynthesis.resume();
-      if (!speechUnlocked) {
-        const primer = new SpeechSynthesisUtterance(" ");
-        primer.volume = 0;
-        if (selectedVoice) primer.voice = selectedVoice;
-        window.speechSynthesis.speak(primer);
-        speechUnlocked = true;
-      }
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = selectedVoice ? selectedVoice.lang : "en-GB";
+      if (selectedVoice) utter.voice = selectedVoice;
+      utter.rate = 1.02;
+      window.speechSynthesis.speak(utter);
     } catch {}
   }
 
-  function showThinking() {
+  function showReply(result) {
+    dots.classList.remove("active");
     clearTimeout(hideTimer);
+    replyBox.innerHTML = "";
+
+    const mainText = document.createElement("div");
+    mainText.textContent = result.explanation;
+    replyBox.appendChild(mainText);
+
+    if (currentMode === "work" && result.answer) {
+      const revealBtn = document.createElement("button");
+      revealBtn.type = "button";
+      revealBtn.className = "reveal-btn";
+      revealBtn.textContent = "Reveal";
+
+      const ansBox = document.createElement("div");
+      ansBox.className = "reveal-answer";
+      ansBox.textContent = result.answer;
+
+      revealBtn.addEventListener("click", () => {
+        const isShown = ansBox.style.display === "block";
+        ansBox.style.display = isShown ? "none" : "block";
+        revealBtn.textContent = isShown ? "Reveal" : "Hide";
+        if (!isShown) speakText(result.answer);
+      });
+
+      replyBox.appendChild(revealBtn);
+      replyBox.appendChild(ansBox);
+    } else {
+      hideTimer = setTimeout(() => {
+        replyBox.style.display = "none";
+      }, 6500);
+    }
+
+    replyBox.style.display = "block";
+  }
+
+  // === LIVE REAR-CAMERA COLOUR TRACKER WITH PATH TRAIL ===
+  const trackerWrap = document.getElementById("tracker-wrap");
+  const trackerVideo = document.getElementById("tracker-video");
+  const trackerCanvas = document.getElementById("tracker-canvas");
+  const trackerStatus = document.getElementById("tracker-status");
+  const closeCamBtn = document.getElementById("close-cam-btn");
+  const sampleCanvas = document.createElement("canvas");
+  const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+  sampleCanvas.width = 160;
+  sampleCanvas.height = 120;
+
+  let trackerStream = null;
+  let trackerRaf = null;
+  let targetColorName = "red";
+  let targetLabel = "object";
+  let trackMode = "track";
+  let pathPoints = [];
+  let lastSpeakAt = 0;
+
+  function matchesColor(r, g, b, color) {
+    if (color === "red") return r > 140 && r > g * 1.45 && r > b * 1.45;
+    if (color === "orange") return r > 160 && g > 70 && g < 185 && b < 100 && r > g * 1.15;
+    if (color === "yellow") return r > 160 && g > 150 && b < 110;
+    if (color === "green") return g > 110 && g > r * 1.25 && g > b * 1.25;
+    if (color === "blue") return b > 120 && b > r * 1.3 && b > g * 1.15;
+    if (color === "purple") return r > 90 && b > 110 && g < r * 0.85 && g < b * 0.85;
+    if (color === "pink") return r > 165 && b > 105 && g < r * 0.8;
+    if (color === "white") return r > 205 && g > 205 && b > 205;
+    if (color === "black") return r < 50 && g < 50 && b < 50;
+    return false;
+  }
+
+  function stopTracker() {
+    if (trackerRaf) cancelAnimationFrame(trackerRaf);
+    trackerRaf = null;
+    if (trackerStream) {
+      trackerStream.getTracks().forEach((t) => t.stop());
+      trackerStream = null;
+    }
+    trackerVideo.srcObject = null;
+    trackerWrap.classList.remove("active");
+    pathPoints = [];
+  }
+
+  closeCamBtn.addEventListener("click", stopTracker);
+
+  function runTrackerFrame() {
+    if (!trackerStream || trackerVideo.readyState < 2) {
+      trackerRaf = requestAnimationFrame(runTrackerFrame);
+      return;
+    }
+
+    const sw = sampleCanvas.width;
+    const sh = sampleCanvas.height;
+    sampleCtx.drawImage(trackerVideo, 0, 0, sw, sh);
+    const frame = sampleCtx.getImageData(0, 0, sw, sh).data;
+
+    let sumX = 0, sumY = 0, count = 0;
+    let minX = sw, minY = sh, maxX = 0, maxY = 0;
+
+    for (let y = 0; y < sh; y += 2) {
+      for (let x = 0; x < sw; x += 2) {
+        const i = (y * sw + x) * 4;
+        if (matchesColor(frame[i], frame[i + 1], frame[i + 2], targetColorName)) {
+          sumX += x;
+          sumY += y;
+          count++;
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    const rect = trackerVideo.getBoundingClientRect();
+    trackerCanvas.width = rect.width;
+    trackerCanvas.height = rect.height;
+    const ctx = trackerCanvas.getContext("2d");
+    ctx.clearRect(0, 0, trackerCanvas.width, trackerCanvas.height);
+
+    if (count > 25) {
+      const cx = (sumX / count / sw) * trackerCanvas.width;
+      const cy = (sumY / count / sh) * trackerCanvas.height;
+      pathPoints.push({ x: cx, y: cy });
+      if (pathPoints.length > 90) pathPoints.shift();
+
+      // Draw path trail line
+      if (pathPoints.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
+        for (let p = 1; p < pathPoints.length; p++) {
+          ctx.lineTo(pathPoints[p].x, pathPoints[p].y);
+        }
+        ctx.strokeStyle = "#38e8ff";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.shadowColor = "#38e8ff";
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+      }
+
+      // Draw target box
+      const bx = (minX / sw) * trackerCanvas.width;
+      const by = (minY / sh) * trackerCanvas.height;
+      const bw = ((maxX - minX) / sw) * trackerCanvas.width;
+      const bh = ((maxY - minY) / sh) * trackerCanvas.height;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.shadowBlur = 0;
+      ctx.strokeRect(bx, by, bw, bh);
+
+      // Position hint for locate/find
+      const normX = sumX / count / sw;
+      const normY = sumY / count / sh;
+      const horiz = normX < 0.35 ? "left" : normX > 0.65 ? "right" : "center";
+      const vert = normY < 0.35 ? "top" : normY > 0.65 ? "bottom" : "middle";
+      const posText = `${vert} ${horiz}`;
+      trackerStatus.textContent = `${trackMode === "locate" ? "Located" : "Tracking"} ${targetColorName} ${targetLabel}: ${posText}`;
+
+      const now = Date.now();
+      if (trackMode === "locate" && now - lastSpeakAt > 5000) {
+        lastSpeakAt = now;
+        speakText(`Found the ${targetColorName} ${targetLabel} on the ${posText}.`);
+      }
+    } else {
+      trackerStatus.textContent = `Scanning for ${targetColorName} ${targetLabel}...`;
+    }
+
+    trackerRaf = requestAnimationFrame(runTrackerFrame);
+  }
+
+  async function startColorTracker(color, label, mode) {
+    stopTracker();
+    targetColorName = color;
+    targetLabel = label || "object";
+    trackMode = mode;
+    pathPoints = [];
+    trackerWrap.classList.add("active");
+    trackerStatus.textContent = `Opening rear camera for ${color} ${targetLabel}...`;
+
+    try {
+      trackerStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
+      trackerVideo.srcObject = trackerStream;
+      trackerRaf = requestAnimationFrame(runTrackerFrame);
+    } catch {
+      trackerStatus.textContent = "Camera blocked — allow camera access in Safari.";
+      speakText("Camera access was blocked, sir.");
+    }
+  }
+
+  function submitQuestion(q) {
+    const trimmed = q.trim();
+    if (!trimmed) return;
+    const result = answerQuery(trimmed);
     replyBox.style.display = "none";
     dots.classList.add("active");
+    clearTimeout(thinkTimer);
+    thinkTimer = setTimeout(() => {
+      showReply(result);
+      speakText(result.explanation);
+    }, 650);
   }
 
-  function hideThinking() {
-    dots.classList.remove("active");
-  }
-
-  function showReplyAndSpeak(text) {
-    hideThinking();
-    clearTimeout(hideTimer);
-    replyBox.textContent = text;
-    replyBox.style.display = "block";
-
-    if ("speechSynthesis" in window) {
-      loadBestVoice();
-      setTimeout(() => {
-        try {
-          window.speechSynthesis.resume();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = selectedVoice ? selectedVoice.lang : "en-GB";
-          if (selectedVoice) utter.voice = selectedVoice;
-          utter.rate = 1.02;
-          utter.onend = () => {
-            hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
-          };
-          utter.onerror = () => {
-            hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
-          };
-          window.speechSynthesis.speak(utter);
-        } catch {
-          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 6500);
-        }
-      }, 100);
-    } else {
-      hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 6500);
-    }
-  }
-
-  // === SOUND-REACTIVE CIRCLE ===
-  let audioCtx = null;
-  let analyser = null;
-  let dataArray = null;
-  let soundReady = false;
-
-  function animateCircle() {
-    let scale = 1;
-    let glow = 20;
-    if (analyser && dataArray) {
-      analyser.getByteFrequencyData(dataArray);
-      const avg = dataArray.reduce((sum, v) => sum + v, 0) / dataArray.length;
-      if (avg > 6) {
-        const boost = Math.min(0.45, ((avg - 6) / 70) * 0.45);
-        scale = 1 + boost;
-        glow = 20 + boost * 65;
-      }
-    }
-    orb.style.transform = `scale(${scale.toFixed(3)})`;
-    orb.style.boxShadow = `0 0 ${Math.round(glow)}px rgba(56, 232, 255, 0.55), inset 0 0 18px rgba(56, 232, 255, 0.28)`;
-    requestAnimationFrame(animateCircle);
-  }
-  animateCircle();
-
-  async function initSoundMeter() {
-    if (soundReady) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioContextClass();
-      if (audioCtx.state === "suspended") await audioCtx.resume();
-      const source = audioCtx.createMediaStreamSource(stream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 128;
-      source.connect(analyser);
-      dataArray = new Uint8Array(analyser.frequencyBinCount);
-      soundReady = true;
-    } catch {}
-  }
-
-  // === LIVE GPS + SINGLE-TILE MINI-MAP + WEATHER ===
   let lat = 51.1279;
   let lon = 1.3134;
   let placeLabel = "Dover";
@@ -413,7 +680,6 @@
     );
   }
 
-  // === ANSWERS + BUILT-IN SCIENCE / GENERAL KNOWLEDGE ===
   let replyCount = 0;
   function maybeSir() {
     replyCount++;
@@ -425,149 +691,193 @@
     const q = cleaned.toLowerCase();
     const s = maybeSir();
 
+    // Camera colour tracking / locate commands in CLO-Basics
+    const trackMatch = q.match(/\b(track|follow|contract|locate|find)\b.*?\b(red|orange|yellow|green|blue|purple|pink|white|black)\b(?:\s+([a-z]+))?/i);
+    if (trackMatch && currentMode === "basics") {
+      const verb = trackMatch[1].toLowerCase();
+      const color = trackMatch[2].toLowerCase();
+      const obj = trackMatch[3] || "object";
+      const mode = (verb === "locate" || verb === "find") ? "locate" : "track";
+      startColorTracker(color, obj, mode);
+      return {
+        explanation: mode === "locate"
+          ? `Opening rear camera to locate the ${color} ${obj}${s}.`
+          : `Opening rear camera to track the ${color} ${obj} with a path trail${s}.`,
+        answer: ""
+      };
+    }
+
     if (/\b(hello|hi|hey|good morning|good afternoon|good evening)\b/.test(q)) {
-      return `Hello${s}. What can I help you check right now?`;
+      return { explanation: `Hello${s}. What can I help you check right now?`, answer: "" };
     }
     if (q.includes("how are you") || q.includes("you okay")) {
-      return `Systems are online${s}. What are we looking into?`;
+      return { explanation: `Systems are online${s}. What are we looking into?`, answer: "" };
     }
     if (q.includes("thank")) {
-      return `You're welcome${s}. Anything else you need?`;
+      return { explanation: `You're welcome${s}. Anything else you need?`, answer: "" };
     }
     if (q.includes("what time") || q.includes("the time") || q === "time") {
-      return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`;
+      return { explanation: `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`, answer: "" };
     }
     if (q.includes("what date") || q.includes("what day") || q === "date") {
-      return `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}${s}.`;
+      return { explanation: `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}${s}.`, answer: "" };
     }
     if (q.includes("weather") || q.includes("temperature")) {
       const t = document.getElementById("temp").textContent;
       const d = document.getElementById("weather-desc").textContent;
-      return `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}.`;
+      return { explanation: `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}.`, answer: "" };
     }
     if (q.includes("where am i") || q.includes("my location") || q.includes("location")) {
-      return `You are near ${placeLabel}${s}.`;
+      return { explanation: `You are near ${placeLabel}${s}.`, answer: "" };
     }
+
     if (q.includes("photosynthesis")) {
-      if (q.includes("unbalanced") || q.includes("inbalanced")) {
-        return `The unbalanced equation for photosynthesis is CO₂ + H₂O → C₆H₁₂O₆ + O₂${s}. Balanced: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂.`;
+      const isUnbal = q.includes("unbalanced") || q.includes("inbalanced");
+      if (currentMode === "work") {
+        return {
+          explanation: "Plants use light energy to turn carbon dioxide (CO₂) and water (H₂O) into glucose (C₆H₁₂O₆) and oxygen (O₂). Match the number of carbon, hydrogen, and oxygen atoms on both sides to balance it.",
+          answer: isUnbal ? "CO₂ + H₂O → C₆H₁₂O₆ + O₂" : "6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂"
+        };
       }
-      return `Photosynthesis uses light energy to turn carbon dioxide and water into glucose and oxygen. Balanced equation: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂${s}.`;
+      return {
+        explanation: isUnbal
+          ? `The unbalanced equation for photosynthesis is CO₂ + H₂O → C₆H₁₂O₆ + O₂${s}. Balanced: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂.`
+          : `Photosynthesis uses light energy to turn carbon dioxide and water into glucose and oxygen. Balanced equation: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂${s}.`,
+        answer: ""
+      };
     }
+
     if (q.includes("respiration")) {
-      return `Aerobic respiration is C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O, releasing energy${s}.`;
+      if (currentMode === "work") {
+        return {
+          explanation: "Aerobic respiration is the reverse of photosynthesis: cells break down glucose using oxygen to release energy, producing carbon dioxide and water.",
+          answer: "C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O"
+        };
+      }
+      return { explanation: `Aerobic respiration is C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O, releasing energy${s}.`, answer: "" };
     }
+
     if (q.includes("newton") && q.includes("second")) {
-      return `Newton's second law is F = m a, force equals mass times acceleration${s}.`;
+      if (currentMode === "work") {
+        return {
+          explanation: "Newton's second law connects the resultant force acting on an object to its mass and the acceleration it produces.",
+          answer: "F = m × a"
+        };
+      }
+      return { explanation: `Newton's second law is F = m a, force equals mass times acceleration${s}.`, answer: "" };
     }
+
     if (q.includes("speed of light")) {
-      return `The speed of light in a vacuum is about 300,000 kilometres per second${s}.`;
+      if (currentMode === "work") {
+        return {
+          explanation: "In a vacuum, electromagnetic waves including light travel at a constant maximum speed.",
+          answer: "About 300,000 km/s (3 × 10⁸ m/s)"
+        };
+      }
+      return { explanation: `The speed of light in a vacuum is about 300,000 kilometres per second${s}.`, answer: "" };
     }
+
     if (q.includes("pythagoras")) {
-      return `Pythagoras' theorem is a² + b² = c², where c is the hypotenuse of a right-angled triangle${s}.`;
+      if (currentMode === "work") {
+        return {
+          explanation: "For a right-angled triangle, add the squares of the two shorter sides (a and b) to get the square of the longest side (the hypotenuse, c).",
+          answer: "a² + b² = c²"
+        };
+      }
+      return { explanation: `Pythagoras' theorem is a² + b² = c², where c is the hypotenuse of a right-angled triangle${s}.`, answer: "" };
     }
+
     if (q.includes("chemical symbol for gold")) {
-      return `The chemical symbol for gold is Au${s}.`;
+      return currentMode === "work"
+        ? { explanation: "Gold's symbol comes from its Latin name, 'aurum'.", answer: "Au" }
+        : { explanation: `The chemical symbol for gold is Au${s}.`, answer: "" };
     }
+
     if (q.includes("chemical symbol for water") || q.includes("formula for water")) {
-      return `Water is H₂O${s}.`;
+      return currentMode === "work"
+        ? { explanation: "A water molecule has two hydrogen atoms bonded to one oxygen atom.", answer: "H₂O" }
+        : { explanation: `Water is H₂O${s}.`, answer: "" };
     }
 
     const math = q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|multiplied by|\*|x|divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
     if (math) {
       const a = parseFloat(math[1]), op = math[2], b = parseFloat(math[3]);
-      if (/plus|\+/i.test(op)) return `${a} plus ${b} is ${a + b}${s}.`;
-      if (/minus|-/i.test(op)) return `${a} minus ${b} is ${a - b}${s}.`;
-      if (/times|multiplied by|\*|\bx\b/i.test(op)) return `${a} times ${b} is ${a * b}${s}.`;
-      if (/divided by|over|\//i.test(op)) return b === 0 ? `You cannot divide by zero${s}.` : `${a} divided by ${b} is ${a / b}${s}.`;
+      let resText = "";
+      let stepText = "";
+      if (/plus|\+/i.test(op)) { resText = `${a + b}`; stepText = `Add ${a} and ${b} together.`; }
+      else if (/minus|-/i.test(op)) { resText = `${a - b}`; stepText = `Subtract ${b} from ${a}.`; }
+      else if (/times|multiplied by|\*|\bx\b/i.test(op)) { resText = `${a * b}`; stepText = `Multiply ${a} by ${b}.`; }
+      else if (/divided by|over|\//i.test(op)) {
+        if (b === 0) return { explanation: `You cannot divide by zero${s}.`, answer: "" };
+        resText = `${a / b}`; stepText = `Divide ${a} into ${b} equal parts.`;
+      }
+      if (currentMode === "work") {
+        return { explanation: `${stepText} Tap Reveal below when you're ready to check your answer.`, answer: resText };
+      }
+      return { explanation: `${a} ${op} ${b} is ${resText}${s}.`, answer: "" };
     }
 
-    return `I heard "${cleaned}"${s}. Try asking about photosynthesis, respiration, Newton's second law, Pythagoras, the weather, time, location, or quick maths.`;
-  }
-
-  function askClo(question) {
-    const trimmed = question.trim();
-    if (!trimmed) return;
-    unlockSpeechSynthesis();
-    showThinking();
-    clearTimeout(thinkTimer);
-    thinkTimer = setTimeout(() => {
-      showReplyAndSpeak(answerQuery(trimmed));
-    }, 650);
+    return {
+      explanation: `I heard "${cleaned}"${s}. In CLO-Basics you can say "track the red car" or "locate the orange bottle" to open your rear camera, or ask about science, maths, weather, time, or location.`,
+      answer: ""
+    };
   }
 
   document.getElementById("prompt-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const input = document.getElementById("prompt-input");
-    const q = input.value;
-    input.value = "";
-    askClo(q);
+    const q = promptInput.value;
+    promptInput.value = "";
+    submitQuestion(q);
   });
 
-  // === HANDS-FREE VOICE WITH 2-SECOND SILENCE AUTO-REPLY ===
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null;
-  let isRecognizing = false;
-  let restartTimer = null;
-  let silenceTimer = null;
-  let pendingSpeech = "";
 
-  function setupHandsFreeSpeech() {
-    if (!SpeechRecognition || rec) return;
-    rec = new SpeechRecognition();
-    rec.continuous = true;
-    rec.interimResults = true;
+  function resetMicUI() {
+    micBtn.textContent = "Mic";
+    micBtn.classList.remove("listening");
+    orb.classList.remove("listening");
+  }
+
+  micBtn.addEventListener("click", () => {
+    if (!SpeechRecognition) {
+      showReply({ explanation: "Speech recognition isn't available in this browser, sir. Use the text box or your keyboard mic.", answer: "" });
+      return;
+    }
+
+    const rec = new SpeechRecognition();
+    rec.continuous = false;
+    rec.interimResults = false;
     rec.lang = "en-GB";
 
-    rec.onstart = () => {
-      isRecognizing = true;
-    };
+    micBtn.textContent = "Listening...";
+    micBtn.classList.add("listening");
+    orb.classList.add("listening");
+    replyBox.style.display = "none";
+    dots.classList.remove("active");
 
     rec.onresult = (event) => {
-      let transcript = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
+      const spoken = event.results[0] && event.results[0][0] ? event.results[0][0].transcript.trim() : "";
+      resetMicUI();
+      if (spoken) submitQuestion(spoken);
+    };
+
+    rec.onerror = (e) => {
+      resetMicUI();
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        showReply({ explanation: "Microphone blocked in Safari, sir. Allow Microphone for this site in Safari settings.", answer: "" });
+      } else if (e.error !== "no-speech" && e.error !== "aborted") {
+        showReply({ explanation: `Mic error: ${e.error}`, answer: "" });
       }
-      pendingSpeech = transcript.trim();
-      if (!pendingSpeech) return;
-
-      // Wait 2 seconds after the last detected voice before replying
-      clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(() => {
-        const spoken = pendingSpeech;
-        pendingSpeech = "";
-        if (!spoken) return;
-        askClo(spoken);
-      }, 2000);
     };
 
-    rec.onerror = () => {
-      isRecognizing = false;
-    };
+    rec.onend = () => resetMicUI();
 
-    rec.onend = () => {
-      isRecognizing = false;
-      clearTimeout(restartTimer);
-      restartTimer = setTimeout(() => {
-        if (!isRecognizing) {
-          try { rec.start(); } catch {}
-        }
-      }, 400);
-    };
-  }
-
-  function startHandsFree() {
-    unlockSpeechSynthesis();
-    initSoundMeter();
-    setupHandsFreeSpeech();
-    if (rec && !isRecognizing) {
-      try { rec.start(); } catch {}
+    try {
+      rec.start();
+    } catch {
+      resetMicUI();
     }
-  }
-
-  startHandsFree();
-  document.addEventListener("touchstart", startHandsFree, { passive: true });
-  document.addEventListener("click", startHandsFree);
+  });
 </script>
 </body>
 </html>
