@@ -22,6 +22,7 @@
     align-items: center;
     padding: 16px;
     gap: 12px;
+    overflow-x: hidden;
   }
   .container {
     width: 100%;
@@ -146,7 +147,7 @@
     border: 1px solid rgba(56, 232, 255, 0.35);
     background: rgba(2, 8, 23, 0.7);
   }
-  /* === LIVE REAR-CAMERA OBJECT TRACKER === */
+  /* === LIVE REAR-CAMERA COLOUR TRACKER === */
   .tracker-wrap {
     display: none;
     width: 100%;
@@ -246,9 +247,94 @@
     display: block;
     pointer-events: none;
   }
+
+  /* === RIGHT-SIDE VOICE TAB & DRAWER === */
+  .voice-tab-btn {
+    position: fixed;
+    right: 0;
+    top: 42%;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    background: rgba(5, 16, 40, 0.94);
+    border: 1px solid var(--cyan);
+    border-right: none;
+    color: var(--cyan);
+    padding: 12px 6px;
+    border-radius: 12px 0 0 12px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    z-index: 900;
+    box-shadow: -2px 0 14px rgba(56, 232, 255, 0.25);
+    cursor: pointer;
+  }
+  .voice-drawer {
+    position: fixed;
+    right: -250px;
+    top: 42%;
+    transform: translateY(-50%);
+    width: 240px;
+    background: rgba(5, 16, 40, 0.97);
+    border: 1px solid var(--cyan);
+    border-right: none;
+    border-radius: 16px 0 0 16px;
+    padding: 14px;
+    z-index: 950;
+    box-shadow: -6px 0 24px rgba(0, 0, 0, 0.65);
+    transition: right 0.22s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .voice-drawer.open { right: 0; }
+  .voice-drawer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .voice-select {
+    width: 100%;
+    background: rgba(2, 8, 23, 0.9);
+    border: 1px solid rgba(56, 232, 255, 0.4);
+    color: #fff;
+    border-radius: 8px;
+    padding: 7px;
+    font-size: 0.8rem;
+  }
+  .voice-label {
+    font-size: 0.74rem;
+    color: rgba(230, 250, 255, 0.8);
+    display: flex;
+    justify-content: space-between;
+  }
+  .voice-range {
+    width: 100%;
+    accent-color: var(--cyan);
+  }
 </style>
 </head>
 <body>
+
+<!-- RIGHT-SIDE VOICE TAB & SLIDE-OUT DRAWER -->
+<button class="voice-tab-btn" id="voice-tab-btn" type="button">VOICE</button>
+<div class="voice-drawer" id="voice-drawer">
+  <div class="voice-drawer-head">
+    <div class="brand">CLO Voice</div>
+    <button class="prompt-btn" id="voice-close-btn" type="button" style="padding:4px 8px;font-size:0.74rem;">✕</button>
+  </div>
+  <select class="voice-select" id="voice-select" aria-label="Choose CLO voice"></select>
+  <div>
+    <div class="voice-label"><span>Speed</span><span id="rate-val">1.0</span></div>
+    <input class="voice-range" id="voice-rate" type="range" min="0.7" max="1.4" step="0.05" value="1.0" />
+  </div>
+  <div>
+    <div class="voice-label"><span>Pitch</span><span id="pitch-val">1.0</span></div>
+    <input class="voice-range" id="voice-pitch" type="range" min="0.6" max="1.5" step="0.05" value="1.0" />
+  </div>
+  <button class="prompt-btn" id="voice-test-btn" type="button" style="width:100%;">Test Voice</button>
+</div>
+
 <div class="container">
 
   <div class="card top-row">
@@ -311,6 +397,100 @@
 </div>
 
 <script>
+  // === VOICE TAB & SPEECH ENGINE ===
+  const voiceTabBtn = document.getElementById("voice-tab-btn");
+  const voiceDrawer = document.getElementById("voice-drawer");
+  const voiceCloseBtn = document.getElementById("voice-close-btn");
+  const voiceSelect = document.getElementById("voice-select");
+  const voiceRate = document.getElementById("voice-rate");
+  const voicePitch = document.getElementById("voice-pitch");
+  const rateVal = document.getElementById("rate-val");
+  const pitchVal = document.getElementById("pitch-val");
+  const voiceTestBtn = document.getElementById("voice-test-btn");
+
+  let availableVoices = [];
+  let selectedVoice = null;
+  let speechUnlocked = false;
+
+  function populateVoices() {
+    if (!("speechSynthesis" in window)) return;
+    availableVoices = window.speechSynthesis.getVoices() || [];
+    if (!availableVoices.length) return;
+
+    const currentName = voiceSelect.value;
+    voiceSelect.innerHTML = "";
+
+    availableVoices.forEach((v) => {
+      const opt = document.createElement("option");
+      opt.value = v.name;
+      opt.textContent = `${v.name} (${v.lang})`;
+      voiceSelect.appendChild(opt);
+    });
+
+    if (currentName && availableVoices.some((v) => v.name === currentName)) {
+      voiceSelect.value = currentName;
+    } else {
+      const preferred =
+        availableVoices.find((v) => /en-GB/i.test(v.lang)) ||
+        availableVoices.find((v) => /^en/i.test(v.lang)) ||
+        availableVoices[0];
+      if (preferred) voiceSelect.value = preferred.name;
+    }
+    selectedVoice = availableVoices.find((v) => v.name === voiceSelect.value) || availableVoices[0];
+  }
+
+  if ("speechSynthesis" in window) {
+    populateVoices();
+    window.speechSynthesis.onvoiceschanged = populateVoices;
+  }
+
+  function unlockSpeech() {
+    if (!("speechSynthesis" in window) || speechUnlocked) return;
+    try {
+      populateVoices();
+      const primer = new SpeechSynthesisUtterance(" ");
+      primer.volume = 0;
+      window.speechSynthesis.speak(primer);
+      speechUnlocked = true;
+    } catch {}
+  }
+
+  function speakText(text) {
+    if (!("speechSynthesis" in window) || !text) return;
+    populateVoices();
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.resume();
+      const utter = new SpeechSynthesisUtterance(text);
+      if (selectedVoice) {
+        utter.voice = selectedVoice;
+        utter.lang = selectedVoice.lang;
+      } else {
+        utter.lang = "en-GB";
+      }
+      utter.rate = parseFloat(voiceRate.value) || 1.0;
+      utter.pitch = parseFloat(voicePitch.value) || 1.0;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  }
+
+  voiceTabBtn.addEventListener("click", () => {
+    unlockSpeech();
+    populateVoices();
+    voiceDrawer.classList.add("open");
+  });
+  voiceCloseBtn.addEventListener("click", () => voiceDrawer.classList.remove("open"));
+  voiceSelect.addEventListener("change", () => {
+    selectedVoice = availableVoices.find((v) => v.name === voiceSelect.value) || null;
+  });
+  voiceRate.addEventListener("input", () => { rateVal.textContent = parseFloat(voiceRate.value).toFixed(2); });
+  voicePitch.addEventListener("input", () => { pitchVal.textContent = parseFloat(voicePitch.value).toFixed(2); });
+  voiceTestBtn.addEventListener("click", () => {
+    unlockSpeech();
+    speakText("CLO voice systems online, sir.");
+  });
+
+  // === MODE SWITCHER ===
   const modeSelect = document.getElementById("mode-select");
   const camBtn = document.getElementById("cam-btn");
   const camInput = document.getElementById("cam-input");
@@ -366,34 +546,6 @@
   const micBtn = document.getElementById("mic-btn");
   let thinkTimer = null;
   let hideTimer = null;
-  let selectedVoice = null;
-
-  function loadBestVoice() {
-    if (!("speechSynthesis" in window)) return;
-    const voices = window.speechSynthesis.getVoices() || [];
-    if (!voices.length) return;
-    selectedVoice =
-      voices.find((v) => /en-GB/i.test(v.lang)) ||
-      voices.find((v) => /^en/i.test(v.lang)) ||
-      voices[0];
-  }
-  if ("speechSynthesis" in window) {
-    loadBestVoice();
-    window.speechSynthesis.onvoiceschanged = loadBestVoice;
-  }
-
-  function speakText(text) {
-    if (!("speechSynthesis" in window) || !text) return;
-    loadBestVoice();
-    try {
-      window.speechSynthesis.resume();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = selectedVoice ? selectedVoice.lang : "en-GB";
-      if (selectedVoice) utter.voice = selectedVoice;
-      utter.rate = 1.02;
-      window.speechSynthesis.speak(utter);
-    } catch {}
-  }
 
   function showReply(result) {
     dots.classList.remove("active");
@@ -519,7 +671,6 @@
       pathPoints.push({ x: cx, y: cy });
       if (pathPoints.length > 90) pathPoints.shift();
 
-      // Draw path trail line
       if (pathPoints.length > 1) {
         ctx.beginPath();
         ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
@@ -535,7 +686,6 @@
         ctx.stroke();
       }
 
-      // Draw target box
       const bx = (minX / sw) * trackerCanvas.width;
       const by = (minY / sh) * trackerCanvas.height;
       const bw = ((maxX - minX) / sw) * trackerCanvas.width;
@@ -545,7 +695,6 @@
       ctx.shadowBlur = 0;
       ctx.strokeRect(bx, by, bw, bh);
 
-      // Position hint for locate/find
       const normX = sumX / count / sw;
       const normY = sumY / count / sh;
       const horiz = normX < 0.35 ? "left" : normX > 0.65 ? "right" : "center";
@@ -582,7 +731,7 @@
       trackerVideo.srcObject = trackerStream;
       trackerRaf = requestAnimationFrame(runTrackerFrame);
     } catch {
-      trackerStatus.textContent = "Camera blocked — allow camera access in Safari.";
+      trackerStatus.textContent = "Camera blocked — allow camera access in browser settings.";
       speakText("Camera access was blocked, sir.");
     }
   }
@@ -590,6 +739,7 @@
   function submitQuestion(q) {
     const trimmed = q.trim();
     if (!trimmed) return;
+    unlockSpeech();
     const result = answerQuery(trimmed);
     replyBox.style.display = "none";
     dots.classList.add("active");
@@ -597,7 +747,7 @@
     thinkTimer = setTimeout(() => {
       showReply(result);
       speakText(result.explanation);
-    }, 650);
+    }, 600);
   }
 
   let lat = 51.1279;
@@ -691,7 +841,6 @@
     const q = cleaned.toLowerCase();
     const s = maybeSir();
 
-    // Camera colour tracking / locate commands in CLO-Basics
     const trackMatch = q.match(/\b(track|follow|contract|locate|find)\b.*?\b(red|orange|yellow|green|blue|purple|pink|white|black)\b(?:\s+([a-z]+))?/i);
     if (trackMatch && currentMode === "basics") {
       const verb = trackMatch[1].toLowerCase();
@@ -825,6 +974,7 @@
 
   document.getElementById("prompt-form").addEventListener("submit", (e) => {
     e.preventDefault();
+    unlockSpeech();
     const q = promptInput.value;
     promptInput.value = "";
     submitQuestion(q);
@@ -839,6 +989,7 @@
   }
 
   micBtn.addEventListener("click", () => {
+    unlockSpeech();
     if (!SpeechRecognition) {
       showReply({ explanation: "Speech recognition isn't available in this browser, sir. Use the text box or your keyboard mic.", answer: "" });
       return;
@@ -864,7 +1015,7 @@
     rec.onerror = (e) => {
       resetMicUI();
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        showReply({ explanation: "Microphone blocked in Safari, sir. Allow Microphone for this site in Safari settings.", answer: "" });
+        showReply({ explanation: "Microphone blocked, sir. Allow Microphone for this site in settings.", answer: "" });
       } else if (e.error !== "no-speech" && e.error !== "aborted") {
         showReply({ explanation: `Mic error: ${e.error}`, answer: "" });
       }
