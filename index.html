@@ -325,11 +325,11 @@
   </div>
   <select class="voice-select" id="voice-select" aria-label="Choose CLO voice"></select>
   <div>
-    <div class="voice-label"><span>Speed</span><span id="rate-val">1.0</span></div>
+    <div class="voice-label"><span>Speed</span><span id="rate-val">1.00</span></div>
     <input class="voice-range" id="voice-rate" type="range" min="0.7" max="1.4" step="0.05" value="1.0" />
   </div>
   <div>
-    <div class="voice-label"><span>Pitch</span><span id="pitch-val">1.0</span></div>
+    <div class="voice-label"><span>Pitch</span><span id="pitch-val">1.00</span></div>
     <input class="voice-range" id="voice-pitch" type="range" min="0.6" max="1.5" step="0.05" value="1.0" />
   </div>
   <button class="prompt-btn" id="voice-test-btn" type="button" style="width:100%;">Test Voice</button>
@@ -397,7 +397,7 @@
 </div>
 
 <script>
-  // === VOICE TAB & SPEECH ENGINE ===
+  // === VOICE TAB & SPEECH ENGINE (iOS WebKit-safe, no cancel/primer drop) ===
   const voiceTabBtn = document.getElementById("voice-tab-btn");
   const voiceDrawer = document.getElementById("voice-drawer");
   const voiceCloseBtn = document.getElementById("voice-close-btn");
@@ -446,11 +446,9 @@
 
   function unlockSpeech() {
     if (!("speechSynthesis" in window) || speechUnlocked) return;
+    populateVoices();
     try {
-      populateVoices();
-      const primer = new SpeechSynthesisUtterance(" ");
-      primer.volume = 0;
-      window.speechSynthesis.speak(primer);
+      window.speechSynthesis.resume();
       speechUnlocked = true;
     } catch {}
   }
@@ -459,7 +457,6 @@
     if (!("speechSynthesis" in window) || !text) return;
     populateVoices();
     try {
-      window.speechSynthesis.cancel();
       window.speechSynthesis.resume();
       const utter = new SpeechSynthesisUtterance(text);
       if (selectedVoice) {
@@ -468,10 +465,13 @@
       } else {
         utter.lang = "en-GB";
       }
+      utter.volume = 1;
       utter.rate = parseFloat(voiceRate.value) || 1.0;
       utter.pitch = parseFloat(voicePitch.value) || 1.0;
       window.speechSynthesis.speak(utter);
-    } catch {}
+    } catch (err) {
+      showReply({ explanation: `Speech error: ${err.message}`, answer: "" });
+    }
   }
 
   voiceTabBtn.addEventListener("click", () => {
@@ -612,423 +612,4 @@
     if (color === "purple") return r > 90 && b > 110 && g < r * 0.85 && g < b * 0.85;
     if (color === "pink") return r > 165 && b > 105 && g < r * 0.8;
     if (color === "white") return r > 205 && g > 205 && b > 205;
-    if (color === "black") return r < 50 && g < 50 && b < 50;
-    return false;
-  }
-
-  function stopTracker() {
-    if (trackerRaf) cancelAnimationFrame(trackerRaf);
-    trackerRaf = null;
-    if (trackerStream) {
-      trackerStream.getTracks().forEach((t) => t.stop());
-      trackerStream = null;
-    }
-    trackerVideo.srcObject = null;
-    trackerWrap.classList.remove("active");
-    pathPoints = [];
-  }
-
-  closeCamBtn.addEventListener("click", stopTracker);
-
-  function runTrackerFrame() {
-    if (!trackerStream || trackerVideo.readyState < 2) {
-      trackerRaf = requestAnimationFrame(runTrackerFrame);
-      return;
-    }
-
-    const sw = sampleCanvas.width;
-    const sh = sampleCanvas.height;
-    sampleCtx.drawImage(trackerVideo, 0, 0, sw, sh);
-    const frame = sampleCtx.getImageData(0, 0, sw, sh).data;
-
-    let sumX = 0, sumY = 0, count = 0;
-    let minX = sw, minY = sh, maxX = 0, maxY = 0;
-
-    for (let y = 0; y < sh; y += 2) {
-      for (let x = 0; x < sw; x += 2) {
-        const i = (y * sw + x) * 4;
-        if (matchesColor(frame[i], frame[i + 1], frame[i + 2], targetColorName)) {
-          sumX += x;
-          sumY += y;
-          count++;
-          if (x < minX) minX = x;
-          if (y < minY) minY = y;
-          if (x > maxX) maxX = x;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-
-    const rect = trackerVideo.getBoundingClientRect();
-    trackerCanvas.width = rect.width;
-    trackerCanvas.height = rect.height;
-    const ctx = trackerCanvas.getContext("2d");
-    ctx.clearRect(0, 0, trackerCanvas.width, trackerCanvas.height);
-
-    if (count > 25) {
-      const cx = (sumX / count / sw) * trackerCanvas.width;
-      const cy = (sumY / count / sh) * trackerCanvas.height;
-      pathPoints.push({ x: cx, y: cy });
-      if (pathPoints.length > 90) pathPoints.shift();
-
-      if (pathPoints.length > 1) {
-        ctx.beginPath();
-        ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
-        for (let p = 1; p < pathPoints.length; p++) {
-          ctx.lineTo(pathPoints[p].x, pathPoints[p].y);
-        }
-        ctx.strokeStyle = "#38e8ff";
-        ctx.lineWidth = 3.5;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.shadowColor = "#38e8ff";
-        ctx.shadowBlur = 10;
-        ctx.stroke();
-      }
-
-      const bx = (minX / sw) * trackerCanvas.width;
-      const by = (minY / sh) * trackerCanvas.height;
-      const bw = ((maxX - minX) / sw) * trackerCanvas.width;
-      const bh = ((maxY - minY) / sh) * trackerCanvas.height;
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.shadowBlur = 0;
-      ctx.strokeRect(bx, by, bw, bh);
-
-      const normX = sumX / count / sw;
-      const normY = sumY / count / sh;
-      const horiz = normX < 0.35 ? "left" : normX > 0.65 ? "right" : "center";
-      const vert = normY < 0.35 ? "top" : normY > 0.65 ? "bottom" : "middle";
-      const posText = `${vert} ${horiz}`;
-      trackerStatus.textContent = `${trackMode === "locate" ? "Located" : "Tracking"} ${targetColorName} ${targetLabel}: ${posText}`;
-
-      const now = Date.now();
-      if (trackMode === "locate" && now - lastSpeakAt > 5000) {
-        lastSpeakAt = now;
-        speakText(`Found the ${targetColorName} ${targetLabel} on the ${posText}.`);
-      }
-    } else {
-      trackerStatus.textContent = `Scanning for ${targetColorName} ${targetLabel}...`;
-    }
-
-    trackerRaf = requestAnimationFrame(runTrackerFrame);
-  }
-
-  async function startColorTracker(color, label, mode) {
-    stopTracker();
-    targetColorName = color;
-    targetLabel = label || "object";
-    trackMode = mode;
-    pathPoints = [];
-    trackerWrap.classList.add("active");
-    trackerStatus.textContent = `Opening rear camera for ${color} ${targetLabel}...`;
-
-    try {
-      trackerStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false
-      });
-      trackerVideo.srcObject = trackerStream;
-      trackerRaf = requestAnimationFrame(runTrackerFrame);
-    } catch {
-      trackerStatus.textContent = "Camera blocked — allow camera access in browser settings.";
-      speakText("Camera access was blocked, sir.");
-    }
-  }
-
-  function submitQuestion(q) {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    unlockSpeech();
-    const result = answerQuery(trimmed);
-    replyBox.style.display = "none";
-    dots.classList.add("active");
-    clearTimeout(thinkTimer);
-    thinkTimer = setTimeout(() => {
-      showReply(result);
-      speakText(result.explanation);
-    }, 600);
-  }
-
-  let lat = 51.1279;
-  let lon = 1.3134;
-  let placeLabel = "Dover";
-  let lastGeoAt = 0;
-  let lastWeatherAt = 0;
-  let lastTileKey = "";
-
-  function updateMiniMap(latitude, longitude) {
-    const zoom = 14;
-    const n = Math.pow(2, zoom);
-    const xFloat = ((longitude + 180) / 360) * n;
-    const latRad = (latitude * Math.PI) / 180;
-    const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
-    const tileX = Math.floor(xFloat);
-    const tileY = Math.floor(yFloat);
-    const key = `${zoom}/${tileX}/${tileY}`;
-    const img = document.getElementById("mini-map-img");
-    const dot = document.getElementById("map-dot");
-    if (key !== lastTileKey) {
-      lastTileKey = key;
-      img.src = `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
-    }
-    dot.style.left = `${(xFloat - tileX) * 100}%`;
-    dot.style.top = `${(yFloat - tileY) * 100}%`;
-  }
-
-  async function resolvePlaceName(latitude, longitude) {
-    const now = Date.now();
-    if (now - lastGeoAt < 20000) return;
-    lastGeoAt = now;
-    try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16&addressdetails=1`);
-      const data = await res.json();
-      const addr = data.address || {};
-      const area = addr.road || addr.suburb || addr.neighbourhood || addr.village || addr.town || addr.city || "";
-      const town = addr.town || addr.city || addr.county || "";
-      placeLabel = area && town && !area.toLowerCase().includes(town.toLowerCase()) ? `${area}, ${town}` : (area || town || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
-      document.getElementById("place-name").textContent = placeLabel;
-    } catch {
-      document.getElementById("place-name").textContent = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-    }
-  }
-
-  async function loadWeather(latitude, longitude) {
-    const now = Date.now();
-    if (now - lastWeatherAt < 60000) return;
-    lastWeatherAt = now;
-    try {
-      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,wind_speed_10m,weather_code`);
-      const data = await res.json();
-      const c = data.current;
-      document.getElementById("temp").textContent = `${Math.round(c.temperature_2m)}°C`;
-      document.getElementById("wind").textContent = `Wind: ${Math.round(c.wind_speed_10m)} km/h`;
-      const code = c.weather_code;
-      document.getElementById("weather-desc").textContent = code >= 80 ? "Showers" : code >= 71 ? "Snow" : code >= 51 ? "Rain" : code >= 45 ? "Foggy" : code >= 1 ? "Cloudy" : "Clear";
-    } catch {
-      document.getElementById("weather-desc").textContent = "Weather offline";
-    }
-  }
-
-  updateMiniMap(lat, lon);
-  loadWeather(lat, lon);
-
-  if (navigator.geolocation) {
-    navigator.geolocation.watchPosition(
-      (pos) => {
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • ±${Math.round(pos.coords.accuracy)}m`;
-        updateMiniMap(lat, lon);
-        resolvePlaceName(lat, lon);
-        loadWeather(lat, lon);
-      },
-      (err) => {
-        document.getElementById("gps-meta").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} • GPS ${err.code}`;
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-    );
-  }
-
-  let replyCount = 0;
-  function maybeSir() {
-    replyCount++;
-    return replyCount % 3 === 1 ? ", sir" : "";
-  }
-
-  function answerQuery(query) {
-    const cleaned = query.replace(/^(?:clo|cloe|chloe|cleo|klo)[\s,.:;-]+/i, "").trim();
-    const q = cleaned.toLowerCase();
-    const s = maybeSir();
-
-    const trackMatch = q.match(/\b(track|follow|contract|locate|find)\b.*?\b(red|orange|yellow|green|blue|purple|pink|white|black)\b(?:\s+([a-z]+))?/i);
-    if (trackMatch && currentMode === "basics") {
-      const verb = trackMatch[1].toLowerCase();
-      const color = trackMatch[2].toLowerCase();
-      const obj = trackMatch[3] || "object";
-      const mode = (verb === "locate" || verb === "find") ? "locate" : "track";
-      startColorTracker(color, obj, mode);
-      return {
-        explanation: mode === "locate"
-          ? `Opening rear camera to locate the ${color} ${obj}${s}.`
-          : `Opening rear camera to track the ${color} ${obj} with a path trail${s}.`,
-        answer: ""
-      };
-    }
-
-    if (/\b(hello|hi|hey|good morning|good afternoon|good evening)\b/.test(q)) {
-      return { explanation: `Hello${s}. What can I help you check right now?`, answer: "" };
-    }
-    if (q.includes("how are you") || q.includes("you okay")) {
-      return { explanation: `Systems are online${s}. What are we looking into?`, answer: "" };
-    }
-    if (q.includes("thank")) {
-      return { explanation: `You're welcome${s}. Anything else you need?`, answer: "" };
-    }
-    if (q.includes("what time") || q.includes("the time") || q === "time") {
-      return { explanation: `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`, answer: "" };
-    }
-    if (q.includes("what date") || q.includes("what day") || q === "date") {
-      return { explanation: `Today is ${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}${s}.`, answer: "" };
-    }
-    if (q.includes("weather") || q.includes("temperature")) {
-      const t = document.getElementById("temp").textContent;
-      const d = document.getElementById("weather-desc").textContent;
-      return { explanation: `It is currently ${t} and ${d.toLowerCase()} near ${placeLabel}${s}.`, answer: "" };
-    }
-    if (q.includes("where am i") || q.includes("my location") || q.includes("location")) {
-      return { explanation: `You are near ${placeLabel}${s}.`, answer: "" };
-    }
-
-    if (q.includes("photosynthesis")) {
-      const isUnbal = q.includes("unbalanced") || q.includes("inbalanced");
-      if (currentMode === "work") {
-        return {
-          explanation: "Plants use light energy to turn carbon dioxide (CO₂) and water (H₂O) into glucose (C₆H₁₂O₆) and oxygen (O₂). Match the number of carbon, hydrogen, and oxygen atoms on both sides to balance it.",
-          answer: isUnbal ? "CO₂ + H₂O → C₆H₁₂O₆ + O₂" : "6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂"
-        };
-      }
-      return {
-        explanation: isUnbal
-          ? `The unbalanced equation for photosynthesis is CO₂ + H₂O → C₆H₁₂O₆ + O₂${s}. Balanced: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂.`
-          : `Photosynthesis uses light energy to turn carbon dioxide and water into glucose and oxygen. Balanced equation: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂${s}.`,
-        answer: ""
-      };
-    }
-
-    if (q.includes("respiration")) {
-      if (currentMode === "work") {
-        return {
-          explanation: "Aerobic respiration is the reverse of photosynthesis: cells break down glucose using oxygen to release energy, producing carbon dioxide and water.",
-          answer: "C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O"
-        };
-      }
-      return { explanation: `Aerobic respiration is C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O, releasing energy${s}.`, answer: "" };
-    }
-
-    if (q.includes("newton") && q.includes("second")) {
-      if (currentMode === "work") {
-        return {
-          explanation: "Newton's second law connects the resultant force acting on an object to its mass and the acceleration it produces.",
-          answer: "F = m × a"
-        };
-      }
-      return { explanation: `Newton's second law is F = m a, force equals mass times acceleration${s}.`, answer: "" };
-    }
-
-    if (q.includes("speed of light")) {
-      if (currentMode === "work") {
-        return {
-          explanation: "In a vacuum, electromagnetic waves including light travel at a constant maximum speed.",
-          answer: "About 300,000 km/s (3 × 10⁸ m/s)"
-        };
-      }
-      return { explanation: `The speed of light in a vacuum is about 300,000 kilometres per second${s}.`, answer: "" };
-    }
-
-    if (q.includes("pythagoras")) {
-      if (currentMode === "work") {
-        return {
-          explanation: "For a right-angled triangle, add the squares of the two shorter sides (a and b) to get the square of the longest side (the hypotenuse, c).",
-          answer: "a² + b² = c²"
-        };
-      }
-      return { explanation: `Pythagoras' theorem is a² + b² = c², where c is the hypotenuse of a right-angled triangle${s}.`, answer: "" };
-    }
-
-    if (q.includes("chemical symbol for gold")) {
-      return currentMode === "work"
-        ? { explanation: "Gold's symbol comes from its Latin name, 'aurum'.", answer: "Au" }
-        : { explanation: `The chemical symbol for gold is Au${s}.`, answer: "" };
-    }
-
-    if (q.includes("chemical symbol for water") || q.includes("formula for water")) {
-      return currentMode === "work"
-        ? { explanation: "A water molecule has two hydrogen atoms bonded to one oxygen atom.", answer: "H₂O" }
-        : { explanation: `Water is H₂O${s}.`, answer: "" };
-    }
-
-    const math = q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|multiplied by|\*|x|divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
-    if (math) {
-      const a = parseFloat(math[1]), op = math[2], b = parseFloat(math[3]);
-      let resText = "";
-      let stepText = "";
-      if (/plus|\+/i.test(op)) { resText = `${a + b}`; stepText = `Add ${a} and ${b} together.`; }
-      else if (/minus|-/i.test(op)) { resText = `${a - b}`; stepText = `Subtract ${b} from ${a}.`; }
-      else if (/times|multiplied by|\*|\bx\b/i.test(op)) { resText = `${a * b}`; stepText = `Multiply ${a} by ${b}.`; }
-      else if (/divided by|over|\//i.test(op)) {
-        if (b === 0) return { explanation: `You cannot divide by zero${s}.`, answer: "" };
-        resText = `${a / b}`; stepText = `Divide ${a} into ${b} equal parts.`;
-      }
-      if (currentMode === "work") {
-        return { explanation: `${stepText} Tap Reveal below when you're ready to check your answer.`, answer: resText };
-      }
-      return { explanation: `${a} ${op} ${b} is ${resText}${s}.`, answer: "" };
-    }
-
-    return {
-      explanation: `I heard "${cleaned}"${s}. In CLO-Basics you can say "track the red car" or "locate the orange bottle" to open your rear camera, or ask about science, maths, weather, time, or location.`,
-      answer: ""
-    };
-  }
-
-  document.getElementById("prompt-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    unlockSpeech();
-    const q = promptInput.value;
-    promptInput.value = "";
-    submitQuestion(q);
-  });
-
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  function resetMicUI() {
-    micBtn.textContent = "Mic";
-    micBtn.classList.remove("listening");
-    orb.classList.remove("listening");
-  }
-
-  micBtn.addEventListener("click", () => {
-    unlockSpeech();
-    if (!SpeechRecognition) {
-      showReply({ explanation: "Speech recognition isn't available in this browser, sir. Use the text box or your keyboard mic.", answer: "" });
-      return;
-    }
-
-    const rec = new SpeechRecognition();
-    rec.continuous = false;
-    rec.interimResults = false;
-    rec.lang = "en-GB";
-
-    micBtn.textContent = "Listening...";
-    micBtn.classList.add("listening");
-    orb.classList.add("listening");
-    replyBox.style.display = "none";
-    dots.classList.remove("active");
-
-    rec.onresult = (event) => {
-      const spoken = event.results[0] && event.results[0][0] ? event.results[0][0].transcript.trim() : "";
-      resetMicUI();
-      if (spoken) submitQuestion(spoken);
-    };
-
-    rec.onerror = (e) => {
-      resetMicUI();
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        showReply({ explanation: "Microphone blocked, sir. Allow Microphone for this site in settings.", answer: "" });
-      } else if (e.error !== "no-speech" && e.error !== "aborted") {
-        showReply({ explanation: `Mic error: ${e.error}`, answer: "" });
-      }
-    };
-
-    rec.onend = () => resetMicUI();
-
-    try {
-      rec.start();
-    } catch {
-      resetMicUI();
-    }
-  });
-</script>
-</body>
-</html>
+    if (color === "black") return r < 50 && g < 50 && b
