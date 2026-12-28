@@ -184,7 +184,7 @@
     </div>
     <div class="reply-box" id="reply-box"></div>
     <form class="prompt-row" id="prompt-form">
-      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo anything..." autocomplete="off" />
+      <input class="prompt-input" id="prompt-input" type="text" placeholder="Ask Clo anything (or use keyboard mic)..." autocomplete="off" />
       <button class="prompt-btn" type="submit">Ask</button>
     </form>
   </div>
@@ -241,17 +241,17 @@
         utter.lang = "en-GB";
         utter.rate = 1.02;
         utter.onend = () => {
-          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 4500);
+          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
         };
         utter.onerror = () => {
-          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 4500);
+          hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
         };
         window.speechSynthesis.speak(utter);
       } catch {
-        hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
+        hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 6500);
       }
     } else {
-      hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 5500);
+      hideTimer = setTimeout(() => { replyBox.style.display = "none"; }, 6500);
     }
   }
 
@@ -377,7 +377,7 @@
     );
   }
 
-  // === ANSWERS ===
+  // === ANSWERS + BUILT-IN SCIENCE / GENERAL KNOWLEDGE ===
   let replyCount = 0;
   function maybeSir() {
     replyCount++;
@@ -389,12 +389,18 @@
     const q = cleaned.toLowerCase();
     const s = maybeSir();
 
+    // Greetings & Conversation
     if (/\b(hello|hi|hey|good morning|good afternoon|good evening)\b/.test(q)) {
       return `Hello${s}. What can I help you check right now?`;
     }
     if (q.includes("how are you") || q.includes("you okay")) {
       return `Systems are online${s}. What are we looking into?`;
     }
+    if (q.includes("thank")) {
+      return `You're welcome${s}. Anything else you need?`;
+    }
+
+    // Live Data & Time
     if (q.includes("what time") || q.includes("the time") || q === "time") {
       return `It is ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${s}.`;
     }
@@ -409,6 +415,34 @@
     if (q.includes("where am i") || q.includes("my location") || q.includes("location")) {
       return `You are near ${placeLabel}${s}.`;
     }
+
+    // Science & School Knowledge
+    if (q.includes("photosynthesis")) {
+      if (q.includes("unbalanced") || q.includes("inbalanced")) {
+        return `The unbalanced equation for photosynthesis is CO₂ + H₂O → C₆H₁₂O₆ + O₂${s}. (Balanced: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂.)`;
+      }
+      return `Photosynthesis uses light energy to turn carbon dioxide and water into glucose and oxygen. Balanced equation: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂${s}.`;
+    }
+    if (q.includes("respiration")) {
+      return `Aerobic respiration is C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O (releasing energy)${s}.`;
+    }
+    if (q.includes("newton") && q.includes("second")) {
+      return `Newton's second law is F = ma (force equals mass times acceleration)${s}.`;
+    }
+    if (q.includes("speed of light")) {
+      return `The speed of light in a vacuum is about 300,000 km/s (3 × 10⁸ m/s)${s}.`;
+    }
+    if (q.includes("pythagoras")) {
+      return `Pythagoras' theorem is a² + b² = c², where c is the hypotenuse of a right-angled triangle${s}.`;
+    }
+    if (q.includes("chemical symbol for gold")) {
+      return `The chemical symbol for gold is Au${s}.`;
+    }
+    if (q.includes("chemical symbol for water") || q.includes("formula for water")) {
+      return `Water is H₂O${s}.`;
+    }
+
+    // Basic Two-Number Maths
     const math = q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|multiplied by|\*|x|divided by|over|\/)\s*(-?\d+(?:\.\d+)?)/i);
     if (math) {
       const a = parseFloat(math[1]), op = math[2], b = parseFloat(math[3]);
@@ -417,7 +451,8 @@
       if (/times|multiplied by|\*|\bx\b/i.test(op)) return `${a} times ${b} is ${a * b}${s}.`;
       if (/divided by|over|\//i.test(op)) return b === 0 ? `You cannot divide by zero${s}.` : `${a} divided by ${b} is ${a / b}${s}.`;
     }
-    return `Got it—"${cleaned}"${s}. Ask about the time, weather, location, or quick maths anytime.`;
+
+    return `I heard "${cleaned}"${s}. Try asking about photosynthesis, respiration, Newton's second law, Pythagoras, the weather, time, location, or quick maths.`;
   }
 
   function askClo(question) {
@@ -438,7 +473,7 @@
     askClo(q);
   });
 
-  // === OPTIONAL SPEECH RECOGNITION WHEN SUPPORTED ===
+  // === SINGLE-SHOT CLEAN VOICE RECOVERY WHEN SUPPORTED ===
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
   let isRecognizing = false;
@@ -447,19 +482,17 @@
   function setupSpeech() {
     if (!SpeechRecognition || rec) return;
     rec = new SpeechRecognition();
-    rec.continuous = true;
+    rec.continuous = false;
     rec.interimResults = false;
     rec.lang = "en-GB";
 
     rec.onstart = () => { isRecognizing = true; };
     rec.onresult = (event) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          const spoken = event.results[i][0].transcript.trim();
-          const match = spoken.match(/\b(?:clo|cloe|chloe|cleo|klo)[\s,.:;-]+(.+)$/i);
-          if (match && match[1].trim()) {
-            askClo(match[1].trim());
-          }
+      if (event.results[0] && event.results[0][0]) {
+        const spoken = event.results[0][0].transcript.trim();
+        const match = spoken.match(/\b(?:clo|cloe|chloe|cleo|klo)[\s,.:;-]+(.+)$/i);
+        if (match && match[1].trim()) {
+          askClo(match[1].trim());
         }
       }
     };
@@ -471,7 +504,7 @@
         if (!isRecognizing) {
           try { rec.start(); } catch {}
         }
-      }, 500);
+      }, 600);
     };
   }
 
